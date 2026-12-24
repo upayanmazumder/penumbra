@@ -38,6 +38,7 @@ struct FakeNotifications;
 
 #[zbus::interface(name = "org.freedesktop.Notifications")]
 impl FakeNotifications {
+    // The Notify signature has eight arguments.
     #[allow(clippy::too_many_arguments)]
     fn notify(
         &self,

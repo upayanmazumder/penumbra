@@ -122,6 +122,7 @@ impl FullscreenWatcher {
 }
 
 /// Sends the outputs whose state differs from the last report.
+// Only the backends use it, so a build without both features leaves it unused.
 #[cfg_attr(not(any(feature = "wayland", feature = "x11")), allow(dead_code))]
 #[derive(Debug)]
 pub(crate) struct Reporter {
