@@ -626,6 +626,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "penumbra-ipc"
+version = "0.1.0"
+dependencies = [
+ "futures-util",
+ "penumbra-core",
+ "rstest",
+ "thiserror",
+ "tokio",
+ "toml",
+ "zbus",
+]
+
+[[package]]
 name = "penumbra-media"
 version = "0.1.0"
 dependencies = [
