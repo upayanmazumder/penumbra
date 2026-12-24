@@ -1,5 +1,9 @@
 [advisories]
 yanked = "deny"
+ignore = [
+  # docs/spec/config.md names chrono for lock.clock_format. The advisory reports no vulnerability.
+  { id = "RUSTSEC-2026-0543", reason = "penumbra-lock formats the clock with chrono as the lock spec requires" },
+]
 
 [licenses]
 # Add a license only if it is OSI-approved permissive or MPL-2.0. Never add GPL, LGPL or AGPL.
