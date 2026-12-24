@@ -1,0 +1,34 @@
+[package]
+name = "penumbra-desktop"
+description = "Fullscreen, GameMode and notification watchers"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+default = ["wayland", "x11"]
+wayland = ["dep:wayland-client", "dep:wayland-protocols", "dep:wayland-protocols-wlr"]
+x11 = ["dep:x11rb"]
+
+[dependencies]
+futures-util = { version = "0.3", default-features = false }
+penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
+thiserror.workspace = true
+tokio = { version = "1", features = ["sync"] }
+wayland-client = { version = "0.31", optional = true }
+wayland-protocols = { version = "0.32", features = ["client", "unstable"], optional = true }
+wayland-protocols-wlr = { version = "0.3", features = ["client"], optional = true }
+x11rb = { version = "0.14", features = ["randr"], optional = true }
+zbus = { version = "6.8", default-features = false, features = ["tokio", "proxy"] }
+
+[dev-dependencies]
+anyhow = "1"
+rstest.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time"] }
+zbus = { version = "6.8", default-features = false, features = ["tokio", "proxy", "service"] }
+
+[lints]
+workspace = true
