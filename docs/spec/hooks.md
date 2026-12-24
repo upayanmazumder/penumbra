@@ -2,7 +2,7 @@
 
 ## Directories
 
-Hooks live in `hooks_dir()/<event>/` and `data_dirs()/hooks/<event>/`. A user file with the same name overrides a system one.
+Hooks live in `hooks_dir()/<event>/` and `data_dirs()/hooks/<event>/`.
 
 Events: `track-changed`, `playback-changed`, `palette-changed`, `enabled-changed`, `fullscreen-changed`. The event `beat` has no hooks.
 
