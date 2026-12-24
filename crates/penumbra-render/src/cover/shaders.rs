@@ -3,18 +3,26 @@
 use std::num::NonZeroU64;
 
 use super::art::ArtTexture;
-use super::{CoverStyle, CoverUniforms, style_name};
+use super::{CoverScene, CoverStyle, CoverUniforms, style_name};
 use crate::{Gpu, RenderError};
 
 const COMMON: &str = include_str!("common.wgsl");
 
-fn style_source(style: CoverStyle) -> &'static str {
-    match style {
-        CoverStyle::Original => include_str!("original.wgsl"),
-        CoverStyle::Dots => include_str!("dots.wgsl"),
-        CoverStyle::Ascii => include_str!("ascii.wgsl"),
-        CoverStyle::Poster => include_str!("poster.wgsl"),
-        CoverStyle::Mosaic => include_str!("mosaic.wgsl"),
+fn scene_source(scene: CoverScene) -> &'static str {
+    match scene {
+        CoverScene::Art(CoverStyle::Original) => include_str!("original.wgsl"),
+        CoverScene::Art(CoverStyle::Dots) => include_str!("dots.wgsl"),
+        CoverScene::Art(CoverStyle::Ascii) => include_str!("ascii.wgsl"),
+        CoverScene::Art(CoverStyle::Poster) => include_str!("poster.wgsl"),
+        CoverScene::Art(CoverStyle::Mosaic) => include_str!("mosaic.wgsl"),
+        CoverScene::Idle => include_str!("idle.wgsl"),
+    }
+}
+
+fn scene_name(scene: CoverScene) -> &'static str {
+    match scene {
+        CoverScene::Art(style) => style_name(style),
+        CoverScene::Idle => "idle",
     }
 }
 
@@ -89,10 +97,10 @@ pub(super) fn bind_group(
     })
 }
 
-/// Parses and validates a style shader with naga.
-pub(super) fn validate_style(style: CoverStyle) -> Result<String, RenderError> {
-    let file = format!("cover/{}.wgsl", style_name(style));
-    let source = format!("{COMMON}\n{}", style_source(style));
+/// Parses and validates the shader of a scene with naga.
+pub(super) fn validate_scene(scene: CoverScene) -> Result<String, RenderError> {
+    let file = format!("cover/{}.wgsl", scene_name(scene));
+    let source = format!("{COMMON}\n{}", scene_source(scene));
     let module = naga::front::wgsl::parse_str(&source).map_err(|err| RenderError::Shader {
         file: file.clone(),
         line: err.location(&source).map_or(1, |l| l.line_number),
@@ -117,20 +125,20 @@ pub(super) fn create_pipeline(
     gpu: &Gpu,
     layout: &wgpu::PipelineLayout,
     format: wgpu::TextureFormat,
-    style: CoverStyle,
+    scene: CoverScene,
 ) -> Result<wgpu::RenderPipeline, RenderError> {
-    let source = validate_style(style)?;
+    let source = validate_scene(scene)?;
     let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
     let module = gpu
         .device
         .create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some(style_name(style)),
+            label: Some(scene_name(scene)),
             source: wgpu::ShaderSource::Wgsl(source.into()),
         });
     let pipeline = gpu
         .device
         .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some(style_name(style)),
+            label: Some(scene_name(scene)),
             layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: &module,
