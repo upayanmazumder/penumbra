@@ -36,6 +36,7 @@ Files `*.wasm` are components of world `plugin` in [wit/plugin.wit](../../wit/pl
 
 - Palette transforms run in load order, Lua before WASM.
 - Lua memory limit: 16 MiB.
+- WASM linear memory limit: 16 MiB.
 - Per-call time: `plugins.call_budget_ms`.
 - WASM fuel: 50 000 000 per call.
 - No filesystem, network or env access.
