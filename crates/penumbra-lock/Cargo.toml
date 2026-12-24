@@ -1,0 +1,40 @@
+[package]
+name = "penumbra-lock"
+description = "Wayland screen locker for penumbra"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+penumbra-audio = { path = "../penumbra-audio", version = "0.1.0", default-features = false, features = ["pulse"] }
+penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
+penumbra-ipc = { path = "../penumbra-ipc", version = "0.1.0" }
+penumbra-render = { path = "../penumbra-render", version = "0.1.0" }
+anyhow = "1.0"
+bytemuck.workspace = true
+calloop = { version = "0.14", features = ["signals"] }
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+clap = { version = "4.6", features = ["derive"] }
+futures-util = { version = "0.3", default-features = false }
+glyphon = "0.12"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+pam-client = { version = "0.5", default-features = false }
+smithay-client-toolkit = { version = "0.21", default-features = false, features = ["calloop", "xkbcommon"] }
+thiserror.workspace = true
+tokio = { version = "1", features = ["rt", "sync", "macros"] }
+uzers = { version = "0.12", default-features = false }
+wayland-backend = { version = "0.3", features = ["client_system"] }
+wayland-client = "0.31"
+zbus = { version = "6.8", default-features = false, features = ["tokio", "proxy"] }
+zeroize = "1.8"
+
+[dev-dependencies]
+naga = { version = "30", features = ["wgsl-in"] }
+proptest.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true
