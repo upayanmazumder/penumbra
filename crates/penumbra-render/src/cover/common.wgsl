@@ -9,6 +9,9 @@ struct Cover {
   beat: f32,
   mip_count: f32,
   pad: f32,
+  // The palette in linear RGB. The idle scene paints it.
+  primary: vec4<f32>,
+  secondary: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> c: Cover;
