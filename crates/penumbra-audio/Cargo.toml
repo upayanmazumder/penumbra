@@ -1,0 +1,31 @@
+[package]
+name = "penumbra-audio"
+description = "Audio capture, beat, level and spectrum analysis for penumbra"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[features]
+default = ["pipewire", "pulse"]
+pipewire = ["dep:pipewire"]
+pulse = ["dep:libpulse-binding", "dep:libpulse-simple-binding"]
+
+[dependencies]
+penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
+arc-swap = "1.9"
+realfft = "3.5"
+thiserror.workspace = true
+pipewire = { version = "0.10", optional = true }
+libpulse-binding = { version = "2.30", optional = true }
+libpulse-simple-binding = { version = "2.29", optional = true }
+
+[dev-dependencies]
+anyhow = "1.0"
+proptest.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true

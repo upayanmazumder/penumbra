@@ -1,0 +1,34 @@
+[package]
+name = "penumbra-cli"
+description = "The penumbra command line"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "penumbra"
+path = "src/main.rs"
+
+[dependencies]
+penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
+penumbra-ipc = { path = "../penumbra-ipc", version = "0.1.0" }
+penumbra-render = { path = "../penumbra-render", version = "0.1.0" }
+anyhow = "1.0"
+clap = { version = "4.6", features = ["derive"] }
+clap_complete = "4.6"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+serde_json.workspace = true
+tokio = { version = "1", features = ["macros", "rt"] }
+toml.workspace = true
+zbus = { version = "6.8", default-features = false, features = ["tokio", "proxy"] }
+
+[dev-dependencies]
+proptest.workspace = true
+rstest.workspace = true
+tokio = { version = "1", features = ["io-util", "macros", "process", "rt-multi-thread", "sync", "time"] }
+
+[lints]
+workspace = true

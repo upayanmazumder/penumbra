@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*"]
+members = ["crates/*", "xtask"]
 exclude = ["examples/plugins/wasm/complement", "examples/plugins/wasm/spin"]
 resolver = "3"
 
