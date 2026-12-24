@@ -1,6 +1,10 @@
 //! The Wayland backend on `zwlr_foreign_toplevel_manager_v1`.
 //!
 //! Output names come from `wl_output.name` (version 4) or from `xdg-output`.
+//!
+//! The outputs are bound before the toplevel manager. A compositor sends `output_enter` for
+//! each toplevel when the manager is bound, and it can only name outputs that the client has
+//! bound. A compositor may skip `output_enter` for an output that the client binds later.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::thread;
@@ -27,17 +31,6 @@ pub(super) fn spawn(reporter: Reporter) -> Result<(), DesktopError> {
         .map_err(|error| DesktopError::Wayland(format!("registry failed: {error}")))?;
     let qh = queue.handle();
 
-    let manager = globals
-        .bind::<manager::ZwlrForeignToplevelManagerV1, _, _>(&qh, 1..=3, ())
-        .map_err(|error| match error {
-            BindError::NotPresent => {
-                DesktopError::Unsupported(format!("the compositor lacks {MANAGER}"))
-            }
-            BindError::UnsupportedVersion => {
-                DesktopError::Unsupported(format!("the compositor has an old {MANAGER}"))
-            }
-        })?;
-
     let mut state = State {
         xdg_manager: globals
             .bind::<zxdg_output_manager_v1::ZxdgOutputManagerV1, _, _>(&qh, 2..=3, ())
@@ -49,18 +42,35 @@ pub(super) fn spawn(reporter: Reporter) -> Result<(), DesktopError> {
             state.bind_output(globals.registry(), global.name, global.version, &qh);
         }
     }
-    // The first roundtrip delivers the output names and the toplevels. The second delivers
-    // the toplevel details.
+    // This roundtrip makes the compositor create the outputs before it sends any toplevel.
+    roundtrip(&mut queue, &mut state)?;
+
+    let manager = globals
+        .bind::<manager::ZwlrForeignToplevelManagerV1, _, _>(&qh, 1..=3, ())
+        .map_err(|error| match error {
+            BindError::NotPresent => {
+                DesktopError::Unsupported(format!("the compositor lacks {MANAGER}"))
+            }
+            BindError::UnsupportedVersion => {
+                DesktopError::Unsupported(format!("the compositor has an old {MANAGER}"))
+            }
+        })?;
+    // The first roundtrip delivers the toplevels. The second delivers their details.
     for _ in 0..2 {
-        queue
-            .roundtrip(&mut state)
-            .map_err(|error| DesktopError::Wayland(format!("roundtrip failed: {error}")))?;
+        roundtrip(&mut queue, &mut state)?;
     }
 
     thread::Builder::new()
         .name("penumbra-fullscreen".into())
         .spawn(move || run(&connection, &manager, queue, state, reporter))?;
     Ok(())
+}
+
+fn roundtrip(queue: &mut EventQueue<State>, state: &mut State) -> Result<(), DesktopError> {
+    queue
+        .roundtrip(state)
+        .map(|_| ())
+        .map_err(|error| DesktopError::Wayland(format!("roundtrip failed: {error}")))
 }
 
 fn run(
@@ -87,22 +97,18 @@ fn run(
     }
 }
 
-#[derive(Debug)]
-struct Output {
-    proxy: wl_output::WlOutput,
-    name: Option<String>,
-}
-
 #[derive(Debug, Default)]
 struct Toplevel {
-    outputs: HashSet<ObjectId>,
+    /// The registry global names of the outputs that the toplevel entered.
+    outputs: HashSet<u32>,
     fullscreen: bool,
 }
 
 #[derive(Debug, Default)]
 struct State {
-    /// Outputs by their registry global name.
-    outputs: HashMap<u32, Output>,
+    /// Output names by registry global name. A name is `None` until the compositor sends it.
+    outputs: HashMap<u32, Option<String>>,
+    proxies: HashMap<u32, wl_output::WlOutput>,
     toplevels: HashMap<ObjectId, Toplevel>,
     xdg_manager: Option<zxdg_output_manager_v1::ZxdgOutputManagerV1>,
     dirty: bool,
@@ -121,14 +127,26 @@ impl State {
         if let Some(xdg_manager) = &self.xdg_manager {
             xdg_manager.get_xdg_output(&proxy, qh, global);
         }
-        self.outputs.insert(global, Output { proxy, name: None });
+        self.outputs.insert(global, None);
+        self.proxies.insert(global, proxy);
+    }
+
+    fn remove_output(&mut self, global: u32) {
+        if let Some(proxy) = self.proxies.remove(&global)
+            && proxy.version() >= 3
+        {
+            proxy.release();
+        }
+        if self.outputs.remove(&global).is_some() {
+            self.dirty = true;
+        }
     }
 
     fn set_name(&mut self, global: u32, name: String, preferred: bool) {
-        if let Some(output) = self.outputs.get_mut(&global)
-            && (preferred || output.name.is_none())
+        if let Some(slot) = self.outputs.get_mut(&global)
+            && (preferred || slot.is_none())
         {
-            output.name = Some(name);
+            *slot = Some(name);
             self.dirty = true;
         }
     }
@@ -136,17 +154,31 @@ impl State {
     /// Returns the fullscreen state of every named output.
     fn current(&self) -> BTreeMap<String, bool> {
         self.outputs
-            .values()
-            .filter_map(|output| {
-                let name = output.name.clone()?;
-                let id = output.proxy.id();
+            .iter()
+            .filter_map(|(global, name)| {
+                let name = name.clone()?;
                 let fullscreen = self
                     .toplevels
                     .values()
-                    .any(|toplevel| toplevel.fullscreen && toplevel.outputs.contains(&id));
+                    .any(|toplevel| toplevel.fullscreen && self.covers(toplevel, *global));
                 Some((name, fullscreen))
             })
             .collect()
+    }
+
+    /// Tells whether a toplevel is on an output.
+    ///
+    /// A toplevel that entered an output before the client bound it lists no known output.
+    /// With a single output it can only be on that output.
+    fn covers(&self, toplevel: &Toplevel, global: u32) -> bool {
+        if toplevel.outputs.contains(&global) {
+            return true;
+        }
+        let lists_known = toplevel
+            .outputs
+            .iter()
+            .any(|output| self.outputs.contains_key(output));
+        !lists_known && self.outputs.len() == 1
     }
 }
 
@@ -185,14 +217,7 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
             } if interface == wl_output::WlOutput::interface().name => {
                 state.bind_output(registry, name, version, qh);
             }
-            wl_registry::Event::GlobalRemove { name } => {
-                if let Some(output) = state.outputs.remove(&name) {
-                    if output.proxy.version() >= 3 {
-                        output.proxy.release();
-                    }
-                    state.dirty = true;
-                }
-            }
+            wl_registry::Event::GlobalRemove { name } => state.remove_output(name),
             _ => {}
         }
     }
@@ -275,16 +300,20 @@ impl Dispatch<handle::ZwlrForeignToplevelHandleV1, ()> for State {
         let id = proxy.id();
         match event {
             handle::Event::OutputEnter { output } => {
-                state
-                    .toplevels
-                    .entry(id)
-                    .or_default()
-                    .outputs
-                    .insert(output.id());
+                if let Some(global) = output.data::<u32>() {
+                    state
+                        .toplevels
+                        .entry(id)
+                        .or_default()
+                        .outputs
+                        .insert(*global);
+                }
             }
             handle::Event::OutputLeave { output } => {
-                if let Some(toplevel) = state.toplevels.get_mut(&id) {
-                    toplevel.outputs.remove(&output.id());
+                if let (Some(toplevel), Some(global)) =
+                    (state.toplevels.get_mut(&id), output.data::<u32>())
+                {
+                    toplevel.outputs.remove(global);
                 }
             }
             handle::Event::State { state: raw } => {
@@ -303,9 +332,65 @@ impl Dispatch<handle::ZwlrForeignToplevelHandleV1, ()> for State {
 
 #[cfg(test)]
 mod tests {
-    use rstest::rstest;
+    use std::collections::{BTreeMap, HashSet};
 
-    use super::shows_fullscreen;
+    use rstest::rstest;
+    use wayland_client::backend::ObjectId;
+
+    use super::{State, Toplevel, shows_fullscreen};
+
+    fn state(outputs: &[(u32, &str)], toplevel: Option<(&[u32], bool)>) -> State {
+        let mut state = State::default();
+        for (global, name) in outputs {
+            state.outputs.insert(*global, Some((*name).to_owned()));
+        }
+        if let Some((entered, fullscreen)) = toplevel {
+            let toplevel = Toplevel {
+                outputs: entered.iter().copied().collect::<HashSet<_>>(),
+                fullscreen,
+            };
+            state.toplevels.insert(ObjectId::null(), toplevel);
+        }
+        state
+    }
+
+    fn report(entries: &[(&str, bool)]) -> BTreeMap<String, bool> {
+        entries
+            .iter()
+            .map(|(name, fullscreen)| ((*name).to_owned(), *fullscreen))
+            .collect()
+    }
+
+    #[rstest]
+    #[case::no_toplevel(&[(5, "eDP-1")], None, &[("eDP-1", false)])]
+    #[case::entered(&[(5, "eDP-1")], Some((&[5][..], true)), &[("eDP-1", true)])]
+    #[case::not_fullscreen(&[(5, "eDP-1")], Some((&[5][..], false)), &[("eDP-1", false)])]
+    #[case::single_output_fallback(&[(5, "eDP-1")], Some((&[][..], true)), &[("eDP-1", true)])]
+    #[case::stale_output_fallback(&[(5, "eDP-1")], Some((&[9][..], true)), &[("eDP-1", true)])]
+    #[case::two_outputs_no_fallback(
+        &[(5, "eDP-1"), (6, "HDMI-A-1")],
+        Some((&[][..], true)),
+        &[("eDP-1", false), ("HDMI-A-1", false)],
+    )]
+    #[case::two_outputs_entered(
+        &[(5, "eDP-1"), (6, "HDMI-A-1")],
+        Some((&[6][..], true)),
+        &[("eDP-1", false), ("HDMI-A-1", true)],
+    )]
+    fn reports_each_output(
+        #[case] outputs: &[(u32, &str)],
+        #[case] toplevel: Option<(&[u32], bool)>,
+        #[case] expected: &[(&str, bool)],
+    ) {
+        assert_eq!(state(outputs, toplevel).current(), report(expected));
+    }
+
+    #[test]
+    fn skips_an_unnamed_output_and_counts_it_for_the_fallback() {
+        let mut state = state(&[(5, "eDP-1")], Some((&[], true)));
+        state.outputs.insert(6, None);
+        assert_eq!(state.current(), report(&[("eDP-1", false)]));
+    }
 
     fn states(values: &[u32]) -> Vec<u8> {
         values
