@@ -1,0 +1,5 @@
+/target
+/dist-out
+result
+*.wasm
+!examples/**/*.wasm

@@ -1,0 +1,53 @@
+name: PR policy
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions: {}
+
+concurrency:
+  group: pr-policy-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  policy:
+    name: PR policy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        if: github.actor != 'dependabot[bot]'
+        with:
+          script: |
+            const title = context.payload.pull_request.title ?? ''
+            const titlePattern = /^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: .{1,72}$/
+            if (!titlePattern.test(title)) {
+              core.setFailed('The title must follow Conventional Commits, for example "feat(palette): added OKLab cluster extraction".')
+              return
+            }
+            const body = context.payload.pull_request.body ?? ''
+            const closes = /\b(close[sd]?|fix(e[sd])?|resolve[sd]?) (upayanmazumder\/penumbra)?#\d+\b/i
+            const partOf = [...body.matchAll(/\bpart of (?:upayanmazumder\/penumbra)?#(\d+)\b/gi)].map((match) => Number(match[1]))
+            if (!closes.test(body) && partOf.length === 0) {
+              core.setFailed('Add Closes #<issue-number> or Part of #<issue-number> to the pull request body.')
+              return
+            }
+            for (const issueNumber of new Set(partOf)) {
+              try {
+                const { data: issue } = await github.rest.issues.get({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  issue_number: issueNumber,
+                })
+                if (issue.pull_request) {
+                  core.setFailed(`#${issueNumber} in Part of is a pull request, not an issue.`)
+                } else if (issue.state !== 'open') {
+                  core.setFailed(`Issue #${issueNumber} in Part of is not open.`)
+                }
+              } catch (error) {
+                core.setFailed(`Issue #${issueNumber} in Part of does not exist.`)
+              }
+            }

@@ -1,0 +1,27 @@
+package penumbra:plugin@0.1.0;
+
+interface types {
+  record rgb { r: u8, g: u8, b: u8 }
+  record palette { primary: rgb, secondary: rgb }
+  enum playback { playing, paused, stopped }
+  record track { title: string, artists: list<string>, album: string, art-url: option<string>, length-us: option<u64>, player: string }
+}
+
+interface host {
+  use types.{palette};
+  log: func(msg: string);
+  set-palette: func(p: palette);
+  clear-palette: func();
+  set-effect: func(name: string);
+  set-enabled: func(on: bool);
+  set-setting: func(key: string, toml-value: string) -> result<_, string>;
+}
+
+world plugin {
+  use types.{track, playback, palette};
+  import host;
+  export on-track: func(t: option<track>);
+  export on-playback: func(s: playback);
+  export on-palette: func(p: palette) -> option<palette>;
+  export on-beat: func(strength: f32);
+}

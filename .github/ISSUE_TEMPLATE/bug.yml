@@ -1,0 +1,33 @@
+name: Bug
+description: Report an incorrect penumbra result.
+title: "fix: "
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed result
+      description: Describe what happened. Remove tokens and personal data from logs.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+      description: Describe the correct result.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Give the smallest sequence that produces the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include the commit, desktop, compositor, GPU, and distribution.
+    validations:
+      required: true
