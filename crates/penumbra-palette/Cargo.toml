@@ -10,7 +10,7 @@ publish = false
 
 [dependencies]
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
-penumbra-core.workspace = true
+penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
 rand_chacha = "0.10.1"
 thiserror.workspace = true
 
