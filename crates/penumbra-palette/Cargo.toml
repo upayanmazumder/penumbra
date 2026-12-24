@@ -1,0 +1,22 @@
+[package]
+name = "penumbra-palette"
+description = "Album art to the two glow colors"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
+rand_chacha = "0.10.1"
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+rstest.workspace = true
+
+[lints]
+workspace = true
