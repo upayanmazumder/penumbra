@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Penumbra Cover
+Comment=View the current album cover
+Exec=penumbra-cover
+Icon=dev.upayan.Penumbra
+Terminal=false
+Categories=AudioVideo;Audio;

@@ -6193,6 +6193,9 @@ dependencies = [
  "clap_complete",
  "clap_mangen",
  "penumbra-cli",
+ "penumbra-core",
+ "tempfile",
+ "toml_edit",
 ]
 
 [[package]]
