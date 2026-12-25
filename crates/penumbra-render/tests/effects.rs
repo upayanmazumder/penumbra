@@ -159,6 +159,20 @@ fn bad_user_file_is_reported_and_skipped() {
 }
 
 #[test]
+fn user_file_without_effect_is_reported_at_its_start() {
+    let Some(gpu) = common::gpu() else { return };
+    let mut registry = EffectRegistry::new(&gpu).unwrap();
+    let err = registry
+        .load_user(&gpu, "plain", "fn other() -> f32 {\n  return 1.0;\n}\n")
+        .unwrap_err();
+    assert_eq!(
+        err.to_string(),
+        "plain.wgsl:1:1: missing fn effect(px: vec2<f32>) -> vec4<f32>"
+    );
+    assert!(!registry.contains("plain"));
+}
+
+#[test]
 fn reflected_uniform_size_is_240() {
     let Some(gpu) = common::gpu() else { return };
     let registry = EffectRegistry::new(&gpu).unwrap();

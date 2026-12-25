@@ -330,6 +330,16 @@ async fn effects_check_reports_the_file_position() {
 }
 
 #[tokio::test]
+async fn effects_check_reports_a_missing_effect_in_the_user_file() {
+    let output = run(&["effects", "check", "/dev/null"]).await;
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        stderr(&output),
+        "/dev/null:1:1: missing fn effect(px: vec2<f32>) -> vec4<f32>\n"
+    );
+}
+
+#[tokio::test]
 async fn usage_errors_exit_1_and_help_exits_0() {
     assert_eq!(run(&["frobnicate"]).await.status.code(), Some(1));
     assert_eq!(run(&["palette", "#fff"]).await.status.code(), Some(1));

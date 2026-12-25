@@ -45,21 +45,33 @@ pub(crate) fn assemble(code: &str) -> String {
     source
 }
 
+/// The function that every user effect defines.
+const EFFECT_SIGNATURE: &str = "fn effect(px: vec2<f32>) -> vec4<f32>";
+
 fn line_count(text: &str) -> u32 {
     let lines = text.lines().count();
     u32::try_from(lines).unwrap_or(u32::MAX)
 }
 
-/// Maps a 1-based line in the assembled source to `(file, line)`.
-fn map_line(file: &str, code: &str, line: u32) -> (String, u32) {
+/// The part of the assembled source that holds a line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    Prelude,
+    /// The line in the user code, 1-based.
+    User(u32),
+    Postlude,
+}
+
+/// Finds the part that holds a 1-based line of the assembled source.
+fn map_line(code: &str, line: u32) -> Part {
     let prelude = line_count(PRELUDE);
     let user = line_count(code);
     if line <= prelude {
-        ("<prelude>".to_owned(), line)
+        Part::Prelude
     } else if line <= prelude + user {
-        (file.to_owned(), line - prelude)
+        Part::User(line - prelude)
     } else {
-        ("<postlude>".to_owned(), line - prelude - user)
+        Part::Postlude
     }
 }
 
@@ -69,19 +81,57 @@ fn shader_error(
     loc: Option<naga::SourceLocation>,
     message: String,
 ) -> RenderError {
-    let (file, line, col) = match loc {
-        Some(loc) => {
-            let (file, line) = map_line(file, code, loc.line_number);
-            (file, line, loc.line_position)
-        }
-        None => (file.to_owned(), 1, 1),
+    let part = loc.map(|loc| (map_line(code, loc.line_number), loc.line_position));
+    let (line, col, message) = match part {
+        Some((Part::User(line), col)) => (line, col, message),
+        Some((Part::Prelude, _)) => (1, 1, outside_message(code, message, "prelude")),
+        Some((Part::Postlude, _)) | None => (1, 1, outside_message(code, message, "postlude")),
     };
     RenderError::Shader {
-        file,
+        file: file.to_owned(),
         line,
         col,
         message,
     }
+}
+
+/// Explains an error outside the user code. A missing or wrong `fn effect` gives a clear
+/// message. Other errors keep the naga message and name the part.
+fn outside_message(code: &str, message: String, part: &str) -> String {
+    effect_problem(code).unwrap_or_else(|| format!("{message} (in the {part})"))
+}
+
+/// Returns a message when the user code has no `fn effect` with the right signature.
+///
+/// Returns `None` when the prelude and the user code do not parse alone.
+fn effect_problem(code: &str) -> Option<String> {
+    let mut head = String::with_capacity(PRELUDE.len() + code.len());
+    head.push_str(PRELUDE);
+    head.push_str(code);
+    let module = naga::front::wgsl::parse_str(&head).ok()?;
+    let Some((_, function)) = module
+        .functions
+        .iter()
+        .find(|(_, function)| function.name.as_deref() == Some("effect"))
+    else {
+        return Some(format!("missing {EFFECT_SIGNATURE}"));
+    };
+    let is_vector = |ty: naga::Handle<naga::Type>, size: naga::VectorSize| {
+        matches!(
+            module.types[ty].inner,
+            naga::TypeInner::Vector { size: s, scalar } if s == size && scalar == naga::Scalar::F32
+        )
+    };
+    let arguments = function.arguments.len() == 1
+        && function
+            .arguments
+            .first()
+            .is_some_and(|arg| is_vector(arg.ty, naga::VectorSize::Bi));
+    let result = function
+        .result
+        .as_ref()
+        .is_some_and(|result| is_vector(result.ty, naga::VectorSize::Quad));
+    (!(arguments && result)).then(|| format!("fn effect is not {EFFECT_SIGNATURE}"))
 }
 
 fn error_chain(err: &dyn std::error::Error) -> String {
@@ -303,6 +353,7 @@ impl EffectRegistry {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use rstest::rstest;
 
     #[test]
     fn builtins_validate_with_240_byte_uniforms() {
@@ -344,10 +395,51 @@ mod tests {
         assert!(text.starts_with("ret.wgsl:1:11:"), "{text}");
     }
 
+    #[rstest]
+    #[case::empty_file("")]
+    #[case::only_a_comment("// nothing here\n")]
+    #[case::other_function(
+        "fn other(px: vec2<f32>) -> vec4<f32> {\n  return vec4<f32>(px, 0.0, 1.0);\n}\n"
+    )]
+    fn missing_effect_is_reported_at_the_user_file_start(#[case] code: &str) {
+        let text = check_effect("user", code).unwrap_err().to_string();
+        assert_eq!(
+            text,
+            "user.wgsl:1:1: missing fn effect(px: vec2<f32>) -> vec4<f32>"
+        );
+    }
+
+    #[rstest]
+    #[case::returns_vec3(
+        "fn effect(px: vec2<f32>) -> vec3<f32> {\n  return vec3<f32>(px, 0.0);\n}\n"
+    )]
+    #[case::no_argument("fn effect() -> vec4<f32> {\n  return vec4<f32>(1.0);\n}\n")]
+    fn wrong_effect_signature_is_reported_at_the_user_file_start(#[case] code: &str) {
+        let text = check_effect("user", code).unwrap_err().to_string();
+        assert_eq!(
+            text,
+            "user.wgsl:1:1: fn effect is not fn effect(px: vec2<f32>) -> vec4<f32>"
+        );
+    }
+
     #[test]
-    fn missing_effect_function_is_an_error() {
-        let err = check_effect("empty", "").unwrap_err();
-        assert!(matches!(err, RenderError::Shader { .. }), "{err}");
+    fn no_error_names_the_prelude_or_postlude_file() {
+        let code = "fn edge_distance(px: vec2<f32>) -> f32 {\n  return 0.0;\n}\n";
+        let err = check_effect("clash", code).unwrap_err();
+        match err {
+            RenderError::Shader { file, .. } => assert_eq!(file, "clash.wgsl"),
+            other => panic!("unexpected error {other}"),
+        }
+    }
+
+    #[rstest]
+    #[case(1, Part::Prelude)]
+    #[case(line_count(PRELUDE), Part::Prelude)]
+    #[case(line_count(PRELUDE) + 1, Part::User(1))]
+    #[case(line_count(PRELUDE) + 2, Part::User(2))]
+    #[case(line_count(PRELUDE) + 3, Part::Postlude)]
+    fn lines_map_to_their_part(#[case] line: u32, #[case] part: Part) {
+        assert_eq!(map_line("a\nb\n", line), part);
     }
 
     #[test]
