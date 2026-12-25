@@ -1,8 +1,14 @@
 mod config_file;
 mod daemon;
+mod desktop_bridge;
+mod export;
+mod flash;
 mod pipeline;
+mod plugins_bridge;
 mod service;
 mod transition;
+#[cfg(feature = "tray")]
+mod tray;
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -14,6 +20,7 @@ use penumbra_core::config::{ColorSource, Config};
 use penumbra_core::{PlaybackStatus, paths};
 use penumbra_ipc::{BUS_NAME, OBJECT_PATH, PenumbraInterface};
 use penumbra_media::{ArtCache, MediaError};
+use penumbra_plugins::PluginDirs;
 use tokio::signal::unix::{SignalKind, signal};
 use tokio::sync::RwLock;
 use tracing_subscriber::EnvFilter;
@@ -21,8 +28,10 @@ use tracing_subscriber::filter::LevelFilter;
 use zbus::Connection;
 use zbus::fdo::RequestNameFlags;
 
-use crate::daemon::{Daemon, Media, Playback, start_media};
+use crate::daemon::{Daemon, Media, Playback, Snapshots, start_media};
+use crate::desktop_bridge::Desktop;
 use crate::pipeline::{Effects, Pipeline};
+use crate::plugins_bridge::Plugins;
 use crate::service::{Requests, Service, View};
 use crate::transition::select_palette;
 
@@ -79,6 +88,8 @@ async fn start(config_path: PathBuf) -> Result<(Daemon, Requests)> {
     let view = Arc::new(RwLock::new(startup.view()));
     let mut initializing = view.write().await;
     let (service, requests) = Service::new(Arc::clone(&view));
+    #[cfg(feature = "tray")]
+    let actions = service.actions();
     let conn = Connection::session()
         .await
         .context("could not connect to the session bus")?;
@@ -105,7 +116,18 @@ async fn start(config_path: PathBuf) -> Result<(Daemon, Requests)> {
         Ok(stream) => pipeline.audio = Some(stream),
         Err(error) => tracing::warn!(%error, "could not start audio capture"),
     }
+    let (plugins, statuses) =
+        Plugins::start(PluginDirs::from_env(), startup.config.plugins.clone()).await?;
+    initializing.plugins = Some(statuses);
+    let snapshots = Snapshots::new(&initializing);
+    #[cfg(feature = "tray")]
+    let tray = tray::Tray::start(&startup.config, &initializing.effects, actions);
     drop(initializing);
+    let desktop = Desktop::start(
+        conn.clone(),
+        pipeline.overlay.backend(),
+        startup.config.notifications.flash,
+    );
     let iface = server.interface(OBJECT_PATH).await?;
     let daemon = Daemon {
         conn,
@@ -118,6 +140,11 @@ async fn start(config_path: PathBuf) -> Result<(Daemon, Requests)> {
         media,
         art_cache: Arc::new(ArtCache::new(paths::cache_dir()?)),
         state: Playback::default(),
+        snapshots,
+        plugins,
+        desktop,
+        #[cfg(feature = "tray")]
+        tray,
     };
     Ok((daemon, requests))
 }
@@ -155,8 +182,10 @@ impl StartupConfig {
             track: None,
             palette,
             palette_source,
+            suppressed: false,
             outputs: Vec::new(),
             effects: Vec::new(),
+            plugins: None,
             media: None,
         }
     }

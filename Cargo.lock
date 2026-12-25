@@ -930,6 +930,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "crossbeam-queue"
+version = "0.3.14"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03e8bd762f7479489c70ed6c768ddca99d7296857de437a68dcb2a94365b3fae"
+dependencies = [
+ "crossbeam-utils",
+]
+
+[[package]]
 name = "crossbeam-utils"
 version = "0.8.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2160,6 +2169,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "ksni"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9099ded0b0743cfa2f5a3ac0794528a51f0f22fb340b74e0c1df2e33202c76e0"
+dependencies = [
+ "crossbeam-queue",
+ "futures-util",
+ "pastey",
+ "rustc-hash 2.1.5",
+ "serde",
+ "tokio",
+ "zbus",
+]
+
+[[package]]
 name = "lazy_static"
 version = "1.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3080,6 +3104,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "pastey"
+version = "0.2.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7a28d003a040eac4d70a6c40185593e79451f27a6e870dcdfb90b53fa7b2083b"
+
+[[package]]
 name = "penumbra-audio"
 version = "0.1.0"
 dependencies = [
@@ -3287,16 +3317,21 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "image",
+ "ksni",
  "notify",
  "penumbra-audio",
  "penumbra-core",
+ "penumbra-desktop",
  "penumbra-ipc",
  "penumbra-media",
  "penumbra-palette",
+ "penumbra-plugins",
  "penumbra-render",
  "penumbra-surface",
  "rstest",
  "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "toml",

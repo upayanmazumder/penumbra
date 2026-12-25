@@ -8,24 +8,32 @@ repository.workspace = true
 publish = false
 
 [features]
-default = ["wayland", "x11", "pipewire", "pulse"]
-wayland = ["penumbra-surface/wayland"]
-x11 = ["penumbra-surface/x11"]
+default = ["wayland", "x11", "pipewire", "pulse", "lua", "wasm", "tray"]
+wayland = ["penumbra-desktop/wayland", "penumbra-surface/wayland"]
+x11 = ["penumbra-desktop/x11", "penumbra-surface/x11"]
 pipewire = ["penumbra-audio/pipewire"]
 pulse = ["penumbra-audio/pulse"]
+lua = ["penumbra-plugins/lua"]
+wasm = ["penumbra-plugins/wasm"]
+tray = ["dep:ksni"]
 
 [dependencies]
 anyhow = "1"
 clap = { version = "4.6", features = ["derive"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
+ksni = { version = "0.4", optional = true }
 notify = "8.2"
 penumbra-audio = { path = "../penumbra-audio", version = "0.1.0", default-features = false }
 penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
+penumbra-desktop = { path = "../penumbra-desktop", version = "0.1.0", default-features = false }
 penumbra-ipc = { path = "../penumbra-ipc", version = "0.1.0" }
 penumbra-media = { path = "../penumbra-media", version = "0.1.0" }
 penumbra-palette = { path = "../penumbra-palette", version = "0.1.0" }
+penumbra-plugins = { path = "../penumbra-plugins", version = "0.1.0", default-features = false }
 penumbra-render = { path = "../penumbra-render", version = "0.1.0" }
 penumbra-surface = { path = "../penumbra-surface", version = "0.1.0", default-features = false }
 serde.workspace = true
+serde_json.workspace = true
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "process", "rt-multi-thread", "signal", "sync", "time"] }
 toml.workspace = true

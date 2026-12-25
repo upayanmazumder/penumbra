@@ -67,7 +67,7 @@ impl GameModeWatcher {
 
     /// Reads whether GameMode is active now.
     pub async fn active(&self) -> bool {
-        self.client_count().await.is_some_and(|count| count > 0)
+        is_active(&self.properties).await
     }
 
     /// Waits for the next state.
@@ -76,34 +76,37 @@ impl GameModeWatcher {
     /// changes. It returns `None` when the connection closes.
     pub async fn next(&mut self) -> Option<bool> {
         if self.last.is_none() {
-            let active = self.active().await;
+            let active = is_active(&self.properties).await;
             self.last = Some(active);
             return Some(active);
         }
         loop {
             self.triggers.next().await?;
-            let active = self.active().await;
+            let active = is_active(&self.properties).await;
             if self.last != Some(active) {
                 self.last = Some(active);
                 return Some(active);
             }
         }
     }
+}
 
-    /// Reads `ClientCount` without starting the service. Any error means no service.
-    async fn client_count(&self) -> Option<i64> {
-        let value: OwnedVariant = self
-            .properties
-            .inner()
-            .call_with_flags(
-                "Get",
-                MethodFlags::NO_AUTO_START,
-                &(INTERFACE, CLIENT_COUNT),
-            )
-            .await
-            .ok()??;
-        count_of(&value)
-    }
+/// Reads `ClientCount` without starting the service. Any error means no service.
+async fn is_active(properties: &PropertiesProxy<'_>) -> bool {
+    let value: zbus::Result<Option<OwnedVariant>> = properties
+        .inner()
+        .call_with_flags(
+            "Get",
+            MethodFlags::NO_AUTO_START,
+            &(INTERFACE, CLIENT_COUNT),
+        )
+        .await;
+    value
+        .ok()
+        .flatten()
+        .as_ref()
+        .and_then(count_of)
+        .is_some_and(|count| count > 0)
 }
 
 /// GameMode declares `ClientCount` as `i`. Other integer types are accepted too.

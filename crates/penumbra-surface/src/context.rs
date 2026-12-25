@@ -98,7 +98,7 @@ impl Context {
     }
 
     pub(crate) fn is_lit(&self, name: &str) -> bool {
-        strip::is_lit(&self.config.outputs, name)
+        self.config.is_lit(name)
     }
 
     /// Reports the outputs. A closed receiver is not an error.

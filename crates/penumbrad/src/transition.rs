@@ -1,15 +1,13 @@
 use std::time::Duration;
 
 use penumbra_core::{Palette, PlaybackStatus, Rgb};
-use penumbra_render::Flash;
 use tokio::time::Instant;
 
 #[cfg(test)]
 mod tests;
 
-const FRAME: Duration = Duration::from_millis(16);
+pub(crate) const FRAME: Duration = Duration::from_millis(16);
 const CROSSFADE: Duration = Duration::from_millis(600);
-const FLASH_RISE: Duration = Duration::from_millis(60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PaletteSource {
@@ -194,43 +192,6 @@ impl PaletteFade {
             rgb(self.from.primary, self.to.primary),
             rgb(self.from.secondary, self.to.secondary),
         )
-    }
-
-    pub(crate) fn next_frame(&self, now: Instant) -> Option<Instant> {
-        self.ramp.next_frame(now)
-    }
-}
-
-pub(crate) struct FlashFade {
-    color: Rgb,
-    ramp: Ramp,
-}
-
-impl FlashFade {
-    pub(crate) fn new(color: Rgb, duration: Duration, now: Instant) -> Self {
-        Self {
-            color,
-            ramp: Ramp {
-                start: now,
-                duration,
-            },
-        }
-    }
-
-    pub(crate) fn flash(&self, now: Instant) -> Flash {
-        let elapsed = now.saturating_duration_since(self.ramp.start);
-        let rise = FLASH_RISE.min(self.ramp.duration / 2);
-        let intensity = if elapsed >= self.ramp.duration {
-            0.0
-        } else if elapsed < rise {
-            elapsed.as_secs_f32() / rise.as_secs_f32()
-        } else {
-            (self.ramp.duration - elapsed).as_secs_f32() / (self.ramp.duration - rise).as_secs_f32()
-        };
-        Flash {
-            color: self.color,
-            intensity,
-        }
     }
 
     pub(crate) fn next_frame(&self, now: Instant) -> Option<Instant> {

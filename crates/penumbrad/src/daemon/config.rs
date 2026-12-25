@@ -1,4 +1,5 @@
 use anyhow::Result;
+use penumbra_core::Event;
 use penumbra_core::config::Config;
 use penumbra_ipc::{PenumbraError, Property};
 
@@ -32,7 +33,7 @@ impl Daemon {
         }
         let next = content.parse()?;
         self.validate_effect(&next).await?;
-        self.apply_config(next, None, None).await?;
+        self.apply_config(next, None, None, !from_watch).await?;
         self.fingerprint = Some(hash);
         Ok(())
     }
@@ -52,7 +53,7 @@ impl Daemon {
         self.validate_effect(&next)
             .await
             .map_err(PenumbraError::invalid_argument)?;
-        self.apply_config(next, Some(pending), auto_property)
+        self.apply_config(next, Some(pending), auto_property, false)
             .await
             .map_err(PenumbraError::config)?;
         self.set_config_error(String::new()).await;
@@ -78,6 +79,7 @@ impl Daemon {
         next: Config,
         write: Option<PendingWrite>,
         auto_property: Option<Property>,
+        reload_plugins: bool,
     ) -> Result<()> {
         let new_media = if next.players != self.config.players {
             Some(start_media(&self.conn, &next).await?)
@@ -97,23 +99,38 @@ impl Daemon {
         if let Some(audio) = new_audio {
             self.pipeline.audio = Some(audio);
         }
-        self.pipeline.configure(&next, self.state.status)?;
+        self.pipeline
+            .configure(&next, self.state.status, &self.desktop.state)?;
         let enabled_changed = self.config.enabled != next.enabled;
         let effect_changed = self.config.effect != next.effect;
+        let reload_plugins = reload_plugins || self.config.plugins != next.plugins;
         self.view.write().await.config = next.clone();
         self.config = next;
+        self.desktop
+            .set_notifications(self.config.notifications.flash);
+        self.update_suppressed().await;
+        #[cfg(feature = "tray")]
+        self.tray.update(&self.config);
+        if reload_plugins {
+            self.reload_plugins().await;
+        }
         if let Some((handle, events)) = new_media {
             self.view.write().await.media = Some(handle);
             self.media = events;
             self.sync_media().await?;
         }
-        if enabled_changed && auto_property != Some(Property::Enabled) {
-            self.notify(Property::Enabled).await;
+        self.publish(false).await;
+        if enabled_changed {
+            if auto_property != Some(Property::Enabled) {
+                self.notify(Property::Enabled).await;
+            }
+            self.dispatch(Event::EnabledChanged(self.config.enabled))
+                .await;
         }
         if effect_changed && auto_property != Some(Property::Effect) {
             self.notify(Property::Effect).await;
         }
-        self.update_palette().await;
+        self.update_palette(false).await;
         Ok(())
     }
 

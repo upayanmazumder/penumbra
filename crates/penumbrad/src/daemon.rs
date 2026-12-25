@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use anyhow::{Context, Result};
 use penumbra_core::config::{ColorSource, Config};
-use penumbra_core::{Palette, PlaybackStatus, Track};
+use penumbra_core::{Event, Palette, PlaybackStatus, Track};
 use penumbra_ipc::{
-    BeatThrottle, OutputInfo, PenumbraError, PenumbraInterface, Property, TrackInfo, emit_beat,
+    BeatThrottle, OutputInfo, PenumbraInterface, Property, TrackInfo, emit_beat,
     emit_palette_changed, emit_playback_changed, emit_track_changed, notify_property_changed,
 };
 use penumbra_media::{ArtCache, MediaEvent, MediaHandle, PlayerRules};
@@ -19,13 +19,21 @@ use tokio::time::{Instant, sleep_until};
 use zbus::Connection;
 use zbus::object_server::InterfaceRef;
 
+use crate::desktop_bridge::Desktop;
 use crate::pipeline::Pipeline;
+use crate::plugins_bridge::Plugins;
 use crate::service::{Action, Requests, Service, View};
-use crate::transition::{FlashFade, select_palette};
+use crate::transition::select_palette;
+#[cfg(feature = "tray")]
+use crate::tray::Tray;
 
 mod config;
+mod control;
+mod snapshot;
 
-const CONFIG_DEBOUNCE: Duration = Duration::from_millis(250);
+pub(crate) use snapshot::Snapshots;
+
+const RELOAD_DEBOUNCE: Duration = Duration::from_millis(250);
 const SHUTDOWN_FADE: Duration = Duration::from_millis(200);
 const BEAT_SAMPLE: Duration = Duration::from_millis(24);
 
@@ -43,12 +51,19 @@ pub(crate) struct Daemon {
     pub media: mpsc::Receiver<MediaEvent>,
     pub art_cache: Arc<ArtCache>,
     pub state: Playback,
+    pub snapshots: Snapshots,
+    pub plugins: Plugins,
+    pub desktop: Desktop,
+    #[cfg(feature = "tray")]
+    pub tray: Tray,
 }
 
 #[derive(Default)]
 pub(crate) struct Playback {
     status: PlaybackStatus,
     album: Option<Palette>,
+    // The outer option distinguishes a cached unchanged palette from a pending transform.
+    plugin_palette: Option<Option<Palette>>,
     override_palette: Option<Palette>,
     art: Option<JoinHandle<Art>>,
     beat_sample: Option<Instant>,
@@ -65,6 +80,7 @@ impl Daemon {
         mut terminate: Signal,
     ) -> Result<()> {
         let mut debounce = None;
+        let mut plugin_debounce = None;
         loop {
             let frame = self.pipeline.render(&self.config, Instant::now())?;
             tokio::select! {
@@ -72,6 +88,11 @@ impl Daemon {
                 _ = terminate.recv() => break,
                 request = requests.recv() => {
                     let (action, response) = request.context("D-Bus request channel closed")?;
+                    #[cfg(feature = "tray")]
+                    if matches!(action, Action::Quit) {
+                        let _ = response.send(Ok(()));
+                        break;
+                    }
                     let _ = response.send(self.action(action).await);
                 }
                 event = self.media.recv() => {
@@ -87,13 +108,31 @@ impl Daemon {
                         lit: output.lit,
                     }).collect();
                 }
+                event = self.desktop.events.recv() => {
+                    self.desktop_event(event.context("desktop event channel closed")?).await?;
+                }
+                command = self.plugins.commands.recv() => {
+                    let command = command.context("plugin worker stopped")?;
+                    if let Err(error) = self.action(Action::Command(command)).await {
+                        tracing::warn!(%error, "plugin command failed");
+                    }
+                }
+                changed = self.plugins.changes.recv() => {
+                    changed.context("plugin directory watcher stopped")?;
+                    plugin_debounce = Some(Instant::now() + RELOAD_DEBOUNCE);
+                }
+                () = deadline(plugin_debounce) => {
+                    plugin_debounce = None;
+                    self.reload_plugins().await;
+                    self.update_palette(false).await;
+                }
                 result = wait_for_art(&mut self.state.art) => {
                     self.state.art = None;
                     self.art(result).await;
                 }
                 event = watch_event(&mut watch) => {
                     if event.is_some() {
-                        debounce = Some(Instant::now() + CONFIG_DEBOUNCE);
+                        debounce = Some(Instant::now() + RELOAD_DEBOUNCE);
                     } else {
                         watch = None;
                     }
@@ -121,27 +160,6 @@ impl Daemon {
         Ok(())
     }
 
-    async fn action(&mut self, action: Action) -> Result<(), PenumbraError> {
-        match action {
-            Action::Reload => self.reload(false).await,
-            Action::Setting {
-                key,
-                text,
-                auto_property,
-            } => self.set_setting(key, text, auto_property).await,
-            Action::Palette(palette) => {
-                self.state.override_palette = palette;
-                self.update_palette().await;
-                Ok(())
-            }
-            Action::Flash(color, duration) => {
-                let color = color.unwrap_or(self.view.read().await.palette.primary);
-                self.pipeline.flash = Some(FlashFade::new(color, duration, Instant::now()));
-                Ok(())
-            }
-        }
-    }
-
     async fn sync_media(&mut self) -> Result<()> {
         let mut track = None;
         let mut status = PlaybackStatus::Stopped;
@@ -163,9 +181,12 @@ impl Daemon {
         self.state.beat_sample = (status == PlaybackStatus::Playing).then(Instant::now);
         self.state.last_beat = 0.0;
         self.view.write().await.status = status;
-        self.pipeline.configure(&self.config, status)?;
+        self.pipeline
+            .configure(&self.config, status, &self.desktop.state)?;
+        self.publish(false).await;
         self.notify(Property::Status).await;
         log_signal(emit_playback_changed(self.iface.signal_emitter(), status).await);
+        self.dispatch(Event::PlaybackChanged(status)).await;
         Ok(())
     }
 
@@ -181,13 +202,17 @@ impl Daemon {
         let track = track.map(TrackInfo::from);
         view.track = track.clone();
         drop(view);
+        self.publish(false).await;
         self.track_changed(track.as_ref()).await;
+        self.dispatch(Event::TrackChanged(track.map(|info| info.track)))
+            .await;
         if let Some(url) = url {
             let cache = Arc::clone(&self.art_cache);
             self.state.art = Some(tokio::spawn(resolve_art(cache, url)));
         } else {
             self.state.album = None;
-            self.update_palette().await;
+            self.state.plugin_palette = None;
+            self.update_palette(false).await;
         }
     }
 
@@ -207,7 +232,8 @@ impl Daemon {
             self.track_changed(Some(&track)).await;
         }
         self.state.album = palette;
-        self.update_palette().await;
+        self.state.plugin_palette = None;
+        self.update_palette(true).await;
     }
 
     async fn track_changed(&self, track: Option<&TrackInfo>) {
@@ -215,13 +241,20 @@ impl Daemon {
         log_signal(emit_track_changed(self.iface.signal_emitter(), track).await);
     }
 
-    async fn update_palette(&mut self) {
+    async fn update_palette(&mut self, refresh_art: bool) {
         let colors = &self.config.colors;
         let custom = (colors.source == ColorSource::Custom).then_some(colors.custom);
+        if self.state.override_palette.is_none()
+            && custom.is_none()
+            && self.state.plugin_palette.is_none()
+            && let Some(album) = self.state.album
+        {
+            self.state.plugin_palette = Some(self.plugins.transform(album).await);
+        }
         let (palette, source) = select_palette(
             self.state.override_palette,
             custom,
-            None,
+            self.state.plugin_palette.flatten(),
             self.state.album,
             colors.fallback,
         );
@@ -230,11 +263,13 @@ impl Daemon {
         let source_changed = view.palette_source != source;
         view.palette = palette;
         view.palette_source = source;
+        self.snapshots.update(&view, refresh_art);
         drop(view);
         if palette_changed {
             self.pipeline.palette.set(palette, Instant::now());
             self.notify(Property::Palette).await;
             log_signal(emit_palette_changed(self.iface.signal_emitter(), palette).await);
+            self.dispatch(Event::PaletteChanged(palette)).await;
         }
         if source_changed {
             self.notify(Property::PaletteSource).await;
@@ -249,7 +284,22 @@ impl Daemon {
         self.state.beat_sample = Some(now + BEAT_SAMPLE);
         if is_hit && self.state.throttle.allow(now.into_std()) {
             log_signal(emit_beat(self.iface.signal_emitter(), f64::from(value)).await);
+            self.dispatch(Event::Beat(value)).await;
         }
+    }
+
+    async fn reload_plugins(&mut self) {
+        self.plugins.reload(self.config.plugins.clone()).await;
+        self.state.plugin_palette = None;
+    }
+
+    async fn publish(&mut self, refresh_art: bool) {
+        let view = self.view.read().await;
+        self.snapshots.update(&view, refresh_art);
+    }
+
+    async fn dispatch(&self, event: Event) {
+        self.plugins.dispatch(event, self.snapshots.current()).await;
     }
 
     async fn notify(&self, property: Property) {
