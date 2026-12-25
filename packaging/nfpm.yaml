@@ -1,0 +1,36 @@
+# Built by packaging/build-packages.sh. The script sets NFPM_VERSION and NFPM_ARCH.
+name: penumbra
+arch: ${NFPM_ARCH}
+version: ${NFPM_VERSION}
+maintainer: Upayan Mazumder <noreply@users.noreply.github.com>
+description: Ambient edge lighting for Linux desktops that follows your music.
+homepage: https://github.com/upayanmazumder/penumbra
+license: MIT OR Apache-2.0
+contents:
+  - src: stage/usr
+    dst: /usr
+    type: tree
+  - src: stage/etc/pam.d/penumbra-lock
+    dst: /etc/pam.d/penumbra-lock
+    type: config|noreplace
+overrides:
+  deb:
+    depends:
+      - libwayland-client0
+      - libxkbcommon0
+      - libpipewire-0.3-0
+      - libpulse0
+      - libgtk-4-1
+      - libadwaita-1-0
+      - libpam0g
+      - libvulkan1
+  rpm:
+    depends:
+      - libwayland-client
+      - libxkbcommon
+      - pipewire-libs
+      - pulseaudio-libs
+      - gtk4
+      - libadwaita
+      - pam
+      - vulkan-loader

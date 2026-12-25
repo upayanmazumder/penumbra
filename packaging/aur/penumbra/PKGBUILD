@@ -1,0 +1,31 @@
+# Maintainer: Upayan Mazumder
+pkgname=penumbra
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Ambient edge lighting for Linux desktops that follows your music'
+arch=(x86_64 aarch64)
+url='https://github.com/upayanmazumder/penumbra'
+license=('MIT OR Apache-2.0')
+depends=(wayland libxkbcommon pipewire libpulse gtk4 libadwaita pam vulkan-icd-loader)
+makedepends=(rust cargo clang pkgconf)
+backup=(etc/pam.d/penumbra-lock)
+source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export CARGO_HOME="$srcdir/cargo"
+  cargo fetch --locked
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export CARGO_HOME="$srcdir/cargo" CARGO_TARGET_DIR=target
+  cargo build --release --locked --workspace
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  export CARGO_HOME="$srcdir/cargo" CARGO_TARGET_DIR=target CARGO_NET_OFFLINE=true
+  make install DESTDIR="$pkgdir" PREFIX=/usr
+}

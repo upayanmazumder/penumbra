@@ -1,0 +1,22 @@
+# Maintainer: Upayan Mazumder
+pkgname=penumbra-bin
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Ambient edge lighting for Linux desktops that follows your music (binary release)'
+arch=(x86_64 aarch64)
+url='https://github.com/upayanmazumder/penumbra'
+license=('MIT OR Apache-2.0')
+depends=(wayland libxkbcommon pipewire libpulse gtk4 libadwaita pam vulkan-icd-loader)
+makedepends=(zstd)
+provides=(penumbra)
+conflicts=(penumbra)
+backup=(etc/pam.d/penumbra-lock)
+source_x86_64=("penumbra-$pkgver-x86_64-linux.tar.zst::$url/releases/download/v$pkgver/penumbra-$pkgver-x86_64-linux.tar.zst")
+source_aarch64=("penumbra-$pkgver-aarch64-linux.tar.zst::$url/releases/download/v$pkgver/penumbra-$pkgver-aarch64-linux.tar.zst")
+sha256sums_x86_64=('SKIP')
+sha256sums_aarch64=('SKIP')
+noextract=("penumbra-$pkgver-x86_64-linux.tar.zst" "penumbra-$pkgver-aarch64-linux.tar.zst")
+
+package() {
+  bsdtar -xf "$srcdir/penumbra-$pkgver-$CARCH-linux.tar.zst" -C "$pkgdir"
+}
