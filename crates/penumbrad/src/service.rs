@@ -2,24 +2,26 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use penumbra_core::config::Config;
-use penumbra_core::{Palette, PlaybackStatus, PlayerCommand, Rgb};
+use penumbra_core::{Command, Palette, PlaybackStatus, PlayerCommand, Rgb};
 use penumbra_ipc::{
     EffectInfo, OutputInfo, PenumbraError, PenumbraService, PluginInfo, Property, TrackInfo,
 };
 use penumbra_media::{MediaError, MediaHandle};
-use tokio::sync::{RwLock, mpsc, oneshot};
+use tokio::sync::{RwLock, mpsc, oneshot, watch};
 
 use crate::transition::PaletteSource;
 
 pub(crate) enum Action {
-    Reload,
     Setting {
         key: String,
         text: String,
         auto_property: Option<Property>,
     },
-    Palette(Option<Palette>),
-    Flash(Option<Rgb>, Duration),
+    Command(Command),
+    #[cfg(feature = "tray")]
+    Settings,
+    #[cfg(feature = "tray")]
+    Quit,
 }
 
 pub(crate) type Response = oneshot::Sender<Result<(), PenumbraError>>;
@@ -32,8 +34,10 @@ pub(crate) struct View {
     pub track: Option<TrackInfo>,
     pub palette: Palette,
     pub palette_source: PaletteSource,
+    pub suppressed: bool,
     pub outputs: Vec<OutputInfo>,
     pub effects: Vec<EffectInfo>,
+    pub plugins: Option<watch::Receiver<Vec<PluginInfo>>>,
     pub media: Option<MediaHandle>,
 }
 
@@ -48,6 +52,11 @@ impl Service {
         (Self { view, actions }, requested)
     }
 
+    #[cfg(feature = "tray")]
+    pub(crate) fn actions(&self) -> mpsc::Sender<(Action, Response)> {
+        self.actions.clone()
+    }
+
     async fn action(&self, action: Action) -> Result<(), PenumbraError> {
         let (reply, response) = oneshot::channel();
         self.actions.send((action, reply)).await.map_err(failed)?;
@@ -55,15 +64,7 @@ impl Service {
     }
 
     async fn command(&self, command: PlayerCommand) -> Result<(), PenumbraError> {
-        let media = self.view.read().await.media.clone();
-        let Some(media) = media else {
-            return Err(PenumbraError::no_player("no player is active"));
-        };
-        media.command(command).await.map_err(|error| match error {
-            MediaError::NoPlayer => PenumbraError::no_player(error),
-            MediaError::DBus(error) => PenumbraError::ZBus(error),
-            error => failed(error),
-        })
+        player_command(&self.view, command).await
     }
 
     async fn setting(
@@ -85,17 +86,45 @@ fn failed(error: impl std::fmt::Display) -> PenumbraError {
     PenumbraError::ZBus(zbus::Error::Failure(error.to_string()))
 }
 
+pub(crate) async fn player_command(
+    view: &RwLock<View>,
+    command: PlayerCommand,
+) -> Result<(), PenumbraError> {
+    let media = view.read().await.media.clone();
+    let Some(media) = media else {
+        return Err(PenumbraError::no_player("no player is active"));
+    };
+    media.command(command).await.map_err(|error| match error {
+        MediaError::NoPlayer => PenumbraError::no_player(error),
+        MediaError::DBus(error) => PenumbraError::ZBus(error),
+        error => failed(error),
+    })
+}
+
+pub(crate) fn launch(program: &'static str) -> Result<(), PenumbraError> {
+    let mut child = tokio::process::Command::new(program)
+        .spawn()
+        .map_err(failed)?;
+    tokio::spawn(async move {
+        if let Err(error) = child.wait().await {
+            tracing::warn!(%error, program, "could not wait for child process");
+        }
+    });
+    Ok(())
+}
+
 impl PenumbraService for Service {
     async fn reload(&self) -> Result<(), PenumbraError> {
-        self.action(Action::Reload).await
+        self.action(Action::Command(Command::Reload)).await
     }
 
     async fn set_palette(&self, palette: Palette) -> Result<(), PenumbraError> {
-        self.action(Action::Palette(Some(palette))).await
+        self.action(Action::Command(Command::SetPalette(palette)))
+            .await
     }
 
     async fn clear_palette(&self) -> Result<(), PenumbraError> {
-        self.action(Action::Palette(None)).await
+        self.action(Action::Command(Command::ClearPalette)).await
     }
 
     async fn set_setting(&self, key: String, toml_value: String) -> Result<(), PenumbraError> {
@@ -115,7 +144,11 @@ impl PenumbraService for Service {
     }
 
     async fn list_plugins(&self) -> Result<Vec<PluginInfo>, PenumbraError> {
-        Ok(Vec::new())
+        let view = self.view.read().await;
+        Ok(view
+            .plugins
+            .as_ref()
+            .map_or_else(Vec::new, |plugins| plugins.borrow().clone()))
     }
 
     async fn play_pause(&self) -> Result<(), PenumbraError> {
@@ -135,19 +168,12 @@ impl PenumbraService for Service {
     }
 
     async fn flash(&self, color: Option<Rgb>, duration: Duration) -> Result<(), PenumbraError> {
-        self.action(Action::Flash(color, duration)).await
+        self.action(Action::Command(Command::Flash { color, duration }))
+            .await
     }
 
     async fn show_cover(&self) -> Result<(), PenumbraError> {
-        let mut child = tokio::process::Command::new("penumbra-cover")
-            .spawn()
-            .map_err(failed)?;
-        tokio::spawn(async move {
-            if let Err(error) = child.wait().await {
-                tracing::warn!(%error, "could not wait for penumbra-cover");
-            }
-        });
-        Ok(())
+        launch("penumbra-cover")
     }
 
     async fn enabled(&self) -> bool {
@@ -193,7 +219,7 @@ impl PenumbraService for Service {
     }
 
     async fn suppressed(&self) -> bool {
-        false
+        self.view.read().await.suppressed
     }
 
     async fn config_error(&self) -> String {

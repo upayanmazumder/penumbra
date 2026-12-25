@@ -287,12 +287,42 @@ idle_timeout_ms = 300
 fade_ms = 250
 
 [plugins]
-hooks = false
 lua = false
 wasm = false
 TOML
+
+if [[ $backend == wayland ]]; then
+    export PENUMBRA_TEST_HOOK_RESULT=$work/hook.log
+    hook_dir=$XDG_CONFIG_HOME/penumbra/hooks/palette-changed
+    mkdir -p -- "$hook_dir"
+    cat >"$hook_dir/record" <<'HOOK'
+#!/bin/sh
+printf '%s %s\n' "$PENUMBRA_EVENT" "$PENUMBRA_COLOR_A" >>"$PENUMBRA_TEST_HOOK_RESULT"
+HOOK
+    chmod +x -- "$hook_dir/record"
+fi
+hook_received_red() {
+    [[ -s $PENUMBRA_TEST_HOOK_RESULT ]] || return 1
+    "$python" - "$PENUMBRA_TEST_HOOK_RESULT" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+for line in Path(sys.argv[1]).read_text().splitlines():
+    match = re.fullmatch(r"palette-changed #([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})", line)
+    if match:
+        red, green, blue = (int(channel, 16) for channel in match.groups())
+        if red >= max(green, blue) + 64:
+            raise SystemExit(0)
+raise SystemExit(1)
+PY
+}
+
 start penumbrad "$bin_dir/penumbrad" --config "$XDG_CONFIG_HOME/test.toml"
 wait_for 15 'the playing test track and its album palette' status_is Playing
+if [[ $backend == wayland ]]; then
+    wait_for 10 'palette-changed hook to receive the red fixture palette' hook_received_red
+fi
 wait_for 10 'a red glow with an unchanged center pixel' pixels_match playing
 reject_invalid_config
 

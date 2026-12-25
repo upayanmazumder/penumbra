@@ -11,7 +11,9 @@ use penumbra_render::{BUILTIN_EFFECTS, EffectRegistry, Gpu, RenderParams};
 use penumbra_surface::{BackendKind, OverlayConfig, OverlayHandle, OverlayShared, SurfaceCommand};
 use tokio::time::Instant;
 
-use crate::transition::{Fade, FlashFade, PaletteFade};
+use crate::desktop_bridge::DesktopState;
+use crate::flash::FlashFade;
+use crate::transition::{Fade, PaletteFade};
 
 pub(crate) struct Effects {
     gpu: Arc<Gpu>,
@@ -83,7 +85,7 @@ impl Pipeline {
             overlay_config: OverlayConfig::default(),
             audio: None,
         };
-        pipeline.configure(config, PlaybackStatus::Stopped)?;
+        pipeline.configure(config, PlaybackStatus::Stopped, &DesktopState::default())?;
         Ok(pipeline)
     }
 
@@ -108,10 +110,21 @@ impl Pipeline {
         Ok(stream)
     }
 
-    pub(crate) fn configure(&mut self, config: &Config, status: PlaybackStatus) -> Result<()> {
+    pub(crate) fn configure(
+        &mut self,
+        config: &Config,
+        status: PlaybackStatus,
+        desktop: &DesktopState,
+    ) -> Result<()> {
         let overlay = OverlayConfig {
             effect: config.effect.clone(),
             outputs: config.outputs.clone(),
+            suppressed_outputs: if config.behavior.hide_on_fullscreen {
+                desktop.fullscreen.clone()
+            } else {
+                Default::default()
+            },
+            suppress_all: desktop.hide_all(&config.behavior),
             keep_awake: config.keep_awake_while_playing
                 && config.enabled
                 && status == PlaybackStatus::Playing,

@@ -20,6 +20,7 @@ mod wayland;
 #[cfg(feature = "x11")]
 mod x11;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::mpsc;
 use std::thread::JoinHandle;
@@ -58,6 +59,10 @@ pub struct OverlayConfig {
     pub effect: String,
     /// The `[outputs]` section.
     pub outputs: OutputsConfig,
+    /// Outputs hidden by a fullscreen window.
+    pub suppressed_outputs: BTreeSet<String>,
+    /// Hides all outputs, including any that connect later.
+    pub suppress_all: bool,
     /// Holds an idle inhibitor while true. Wayland only.
     pub keep_awake: bool,
 }
@@ -67,8 +72,18 @@ impl Default for OverlayConfig {
         Self {
             effect: "glow".to_owned(),
             outputs: OutputsConfig::default(),
+            suppressed_outputs: BTreeSet::new(),
+            suppress_all: false,
             keep_awake: false,
         }
+    }
+}
+
+impl OverlayConfig {
+    pub(crate) fn is_lit(&self, name: &str) -> bool {
+        !self.suppress_all
+            && !self.suppressed_outputs.contains(name)
+            && strip::is_lit(&self.outputs, name)
     }
 }
 
@@ -271,6 +286,17 @@ mod tests {
     use rstest::rstest;
 
     use BackendKind::{Auto, Wayland, X11};
+
+    #[test]
+    fn suppression_keeps_other_selected_outputs_lit() {
+        let mut config = OverlayConfig::default();
+        config.suppressed_outputs.insert("eDP-1".into());
+        assert!(!config.is_lit("eDP-1"));
+        assert!(config.is_lit("DP-1"));
+        config.suppress_all = true;
+        assert!(!config.is_lit("DP-1"));
+        assert!(!config.is_lit("DP-new"));
+    }
 
     #[rstest]
     #[case(Auto, true, true, vec![Wayland, X11])]

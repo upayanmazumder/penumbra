@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+
+swaymsg client.focused "$PENUMBRA_COLOR_A" "$PENUMBRA_COLOR_B" '#ffffff' "$PENUMBRA_COLOR_A" "$PENUMBRA_COLOR_A"

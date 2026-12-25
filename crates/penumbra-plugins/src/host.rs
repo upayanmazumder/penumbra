@@ -1,7 +1,9 @@
 //! Host functions shared by Lua and WASM plugins.
 
+#[cfg(feature = "lua")]
+use penumbra_core::Rgb;
 use penumbra_core::config::is_valid_effect_name;
-use penumbra_core::{Command, Config, ConfigError, Palette, Rgb};
+use penumbra_core::{Command, Config, ConfigError, Palette};
 use tokio::sync::mpsc;
 
 /// The capacity of the command channel. Commands beyond it are dropped.
@@ -67,6 +69,7 @@ impl Host {
 }
 
 /// Parses `#rrggbb` text into a palette.
+#[cfg(feature = "lua")]
 pub(crate) fn parse_palette(a: &str, b: &str) -> Result<Palette, String> {
     let primary: Rgb = a.parse().map_err(|err| format!("{err}"))?;
     let secondary: Rgb = b.parse().map_err(|err| format!("{err}"))?;
