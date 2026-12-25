@@ -87,6 +87,33 @@ pub(crate) fn to_physical(rect: Rect, scale: f64) -> Rect {
     }
 }
 
+/// The scale of an output on Wayland.
+///
+/// `scale120` is the preferred scale × 120 from `wp_fractional_scale_v1`. Without that protocol
+/// the integer `wl_output` scale applies.
+#[cfg(feature = "wayland")]
+pub(crate) fn output_scale(scale120: Option<u32>, integer: i32) -> f64 {
+    match scale120 {
+        Some(scale) => f64::from(scale) / 120.0,
+        None => f64::from(integer.max(1)),
+    }
+}
+
+/// The size in physical px of an output that is `logical` px large at `scale`.
+#[cfg(feature = "wayland")]
+pub(crate) fn physical_size(logical: (u32, u32), scale: f64) -> (u32, u32) {
+    let rect = to_physical(
+        Rect {
+            x: 0,
+            y: 0,
+            width: logical.0,
+            height: logical.1,
+        },
+        scale,
+    );
+    (rect.width, rect.height)
+}
+
 /// Returns true when the `[outputs]` section lights the output `name`.
 pub(crate) fn is_lit(outputs: &OutputsConfig, name: &str) -> bool {
     match outputs.mode {
@@ -148,6 +175,22 @@ mod tests {
             ..GlowConfig::default()
         };
         assert_eq!(band(&zero), 1);
+    }
+
+    #[cfg(feature = "wayland")]
+    #[rstest]
+    #[case(Some(180), 2, 1.5, (2880, 1800))]
+    #[case(Some(120), 2, 1.0, (1920, 1200))]
+    #[case(None, 2, 2.0, (3840, 2400))]
+    #[case(None, 0, 1.0, (1920, 1200))]
+    fn output_size_uses_the_fractional_scale(
+        #[case] scale120: Option<u32>,
+        #[case] integer: i32,
+        #[case] scale: f64,
+        #[case] size: (u32, u32),
+    ) {
+        assert_eq!(output_scale(scale120, integer), scale);
+        assert_eq!(physical_size((1920, 1200), scale), size);
     }
 
     #[cfg(feature = "wayland")]

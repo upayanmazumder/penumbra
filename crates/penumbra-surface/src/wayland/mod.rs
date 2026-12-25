@@ -26,7 +26,7 @@ use wayland_protocols::wp::idle_inhibit::zv1::client::zwp_idle_inhibitor_v1::Zwp
 use wayland_protocols::wp::viewporter::client::wp_viewporter::WpViewporter;
 
 use crate::context::{Context, Frame};
-use crate::strip::{Edge, Rect, layout, to_physical};
+use crate::strip::{Edge, Rect, layout, output_scale, physical_size, to_physical};
 use crate::{OutputInfo, SurfaceCommand, SurfaceError};
 
 use self::handlers::{FracData, Ignore};
@@ -274,16 +274,7 @@ impl Wayland {
             return;
         };
         let origin = to_physical(strip.rect, scale);
-        let output = to_physical(
-            Rect {
-                x: 0,
-                y: 0,
-                width: logical.0,
-                height: logical.1,
-            },
-            scale,
-        );
-        let u = frame.uniforms(origin, (output.width, output.height), scale);
+        let u = frame.uniforms(origin, physical_size(logical, scale), scale);
         if frame.visible() && !strip.pending {
             let surface = strip.layer.wl_surface().clone();
             surface.frame(&qh, FrameCallbackData(surface.clone()));
@@ -351,7 +342,15 @@ impl Wayland {
         }
     }
 
+    /// Reports the outputs in physical px.
+    ///
+    /// With `wp_fractional_scale_v1` the report waits until every lit output has its preferred
+    /// scale, so the integer scale never shows for an output with a fractional scale.
     fn emit_outputs(&self, gone: Option<&WlOutput>) {
+        if self.fractional.is_some() && self.heads.iter().any(Head::waits_for_scale) {
+            tracing::debug!("outputs wait for the fractional scale");
+            return;
+        }
         let outputs = self
             .outputs
             .outputs()
@@ -360,15 +359,16 @@ impl Wayland {
                 let info = self.outputs.info(&output)?;
                 let name = output_name(&info);
                 let head = self.heads.iter().find(|head| head.output == output);
-                let scale = head
+                let integer = head
                     .and_then(|head| head.strips.first())
-                    .map_or(f64::from(info.scale_factor.max(1)), Strip::scale);
-                let (width, height) = logical_size(&info).unwrap_or_default();
+                    .map_or(info.scale_factor, |strip| strip.buffer_scale);
+                let scale = output_scale(head.and_then(Head::scale120), integer);
+                let (width, height) = physical_size(logical_size(&info).unwrap_or_default(), scale);
                 Some(OutputInfo {
                     lit: head.is_some(),
                     name,
-                    width: (f64::from(width) * scale).round() as u32,
-                    height: (f64::from(height) * scale).round() as u32,
+                    width,
+                    height,
                     scale,
                 })
             })
