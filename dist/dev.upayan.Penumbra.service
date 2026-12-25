@@ -1,0 +1,4 @@
+[D-BUS Service]
+Name=dev.upayan.Penumbra
+Exec=/usr/bin/penumbrad
+SystemdService=penumbra.service

@@ -47,7 +47,7 @@ pub enum BackendKind {
 /// State that other threads publish and the surface thread reads on every frame.
 #[derive(Debug, Default)]
 pub struct OverlayShared {
-    pub audio: ArcSwap<AudioFrame>,
+    pub audio: Arc<ArcSwap<AudioFrame>>,
     pub params: ArcSwap<RenderParams>,
 }
 
