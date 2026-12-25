@@ -105,6 +105,22 @@ jobs:
           (cd "$stage" && find . -type f | sed 's#^\./##' | LC_ALL=C sort) > target/installed.txt
           LC_ALL=C sort tests/install-manifest.txt | diff -u - target/installed.txt
 
+  aur-srcinfo:
+    name: aur-srcinfo
+    runs-on: ubuntu-24.04
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Print the package information
+        run: |
+          useradd --create-home builder
+          chown -R builder .
+          for pkg in penumbra penumbra-bin penumbra-git; do
+            su builder -c "cd packaging/aur/$pkg && makepkg --printsrcinfo"
+          done
+
   deny:
     name: deny
     runs-on: ubuntu-24.04

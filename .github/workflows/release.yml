@@ -1,0 +1,106 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, for example v0.1.0
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SYSTEM_PACKAGES: >-
+    pkg-config clang libwayland-dev libxkbcommon-dev libpipewire-0.3-dev
+    libpulse-dev libgtk-4-dev libadwaita-1-dev libpam0g-dev libx11-xcb-dev
+    libxcb1-dev zstd
+
+jobs:
+  package:
+    name: package-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $SYSTEM_PACKAGES
+      - name: Install the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: packaging/install-nfpm.sh
+      - run: packaging/build-packages.sh "${TAG#v}" ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: packages-${{ matrix.arch }}
+          path: dist-out/*
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      HAS_AUR_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY != '' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist-out
+          merge-multiple: true
+      - name: Upload the files to the release
+        run: gh release upload "$TAG" dist-out/* --clobber --repo "$GITHUB_REPOSITORY"
+      - name: Update the AUR package files
+        if: env.HAS_AUR_KEY == 'true'
+        run: |
+          ver="${TAG#v}"
+          source_sum=$(curl -fsSL "https://github.com/$GITHUB_REPOSITORY/archive/refs/tags/$TAG.tar.gz" | sha256sum | cut -d' ' -f1)
+          sed -i "s/^pkgver=.*/pkgver=$ver/; s/^pkgrel=.*/pkgrel=1/; s/^sha256sums=.*/sha256sums=('$source_sum')/" packaging/aur/penumbra/PKGBUILD
+          x86=$(grep " penumbra-$ver-x86_64-linux.tar.zst\$" dist-out/SHA256SUMS-x86_64 | cut -d' ' -f1)
+          arm=$(grep " penumbra-$ver-aarch64-linux.tar.zst\$" dist-out/SHA256SUMS-aarch64 | cut -d' ' -f1)
+          sed -i "s/^pkgver=.*/pkgver=$ver/; s/^pkgrel=.*/pkgrel=1/; s/^sha256sums_x86_64=.*/sha256sums_x86_64=('$x86')/; s/^sha256sums_aarch64=.*/sha256sums_aarch64=('$arm')/" packaging/aur/penumbra-bin/PKGBUILD
+      - name: Publish penumbra to the AUR
+        if: env.HAS_AUR_KEY == 'true'
+        uses: KSXGitHub/github-actions-deploy-aur@084b0d9b15415bf9cdb65d44dad1efe37a354050 # v4.2.0
+        with:
+          pkgname: penumbra
+          pkgbuild: packaging/aur/penumbra/PKGBUILD
+          commit_username: Upayan Mazumder
+          commit_email: noreply@users.noreply.github.com
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: Updated to ${{ env.TAG }}
+      - name: Publish penumbra-bin to the AUR
+        if: env.HAS_AUR_KEY == 'true'
+        uses: KSXGitHub/github-actions-deploy-aur@084b0d9b15415bf9cdb65d44dad1efe37a354050 # v4.2.0
+        with:
+          pkgname: penumbra-bin
+          pkgbuild: packaging/aur/penumbra-bin/PKGBUILD
+          commit_username: Upayan Mazumder
+          commit_email: noreply@users.noreply.github.com
+          ssh_private_key: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          commit_message: Updated to ${{ env.TAG }}
+      - name: Skip the AUR step
+        if: env.HAS_AUR_KEY != 'true'
+        run: echo "::notice::AUR_SSH_PRIVATE_KEY is not set. Skipping the AUR step."

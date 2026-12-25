@@ -1,0 +1,35 @@
+name: Release dry run
+
+on:
+  pull_request:
+    paths:
+      - packaging/**
+      - .github/workflows/release.yml
+      - .github/workflows/release-dry.yml
+      - Makefile
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  SYSTEM_PACKAGES: >-
+    pkg-config clang libwayland-dev libxkbcommon-dev libpipewire-0.3-dev
+    libpulse-dev libgtk-4-dev libadwaita-1-dev libpam0g-dev libx11-xcb-dev
+    libxcb1-dev zstd
+
+jobs:
+  release-dry:
+    name: release-dry
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install system packages
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends $SYSTEM_PACKAGES
+      - name: Install the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: packaging/install-nfpm.sh
+      - run: packaging/build-packages.sh 0.0.0-test x86_64
