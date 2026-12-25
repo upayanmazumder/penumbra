@@ -142,13 +142,14 @@ impl SeatHandler for App {
         capability: Capability,
     ) {
         self.release(&seat, capability);
-        self.rebind(qh);
+        self.rebind(qh, None);
     }
 
     fn remove_seat(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
         self.release(&seat, Capability::Keyboard);
         self.release(&seat, Capability::Pointer);
-        self.rebind(qh);
+        // SCTK still lists the removed seat during this call, so skip it.
+        self.rebind(qh, Some(&seat));
     }
 }
 
@@ -192,9 +193,9 @@ impl App {
         }
     }
 
-    /// Takes a missing keyboard or pointer from any seat that still has one.
-    fn rebind(&mut self, qh: &QueueHandle<Self>) {
-        let seats: Vec<wl_seat::WlSeat> = self.seat.seats().collect();
+    /// Takes a missing keyboard or pointer from any seat that still has one, except `skip`.
+    fn rebind(&mut self, qh: &QueueHandle<Self>, skip: Option<&wl_seat::WlSeat>) {
+        let seats: Vec<wl_seat::WlSeat> = self.seat.seats().filter(|s| Some(s) != skip).collect();
         for seat in seats {
             let Some(info) = self.seat.info(&seat) else {
                 continue;
