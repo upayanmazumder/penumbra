@@ -1,0 +1,13 @@
+[Unit]
+Description=Penumbra ambient edge lighting
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=dev.upayan.Penumbra
+ExecStart=/usr/bin/penumbrad
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target
