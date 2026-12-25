@@ -73,6 +73,7 @@ pub(crate) struct SurfaceRenderer {
     shapes: ShapePipeline,
     text: TextLayer,
     art: Option<Arc<RgbaImage>>,
+    lost: bool,
 }
 
 impl SurfaceRenderer {
@@ -112,7 +113,13 @@ impl SurfaceRenderer {
             shapes: ShapePipeline::new(gpu, view_format),
             text: TextLayer::new(gpu, view_format, fonts.copy()),
             art: None,
+            lost: false,
         })
+    }
+
+    /// True when the wgpu surface is lost. The owner must make a new renderer.
+    pub(crate) fn is_lost(&self) -> bool {
+        self.lost
     }
 
     /// Configures the surface for a new size.
@@ -209,7 +216,10 @@ impl SurfaceRenderer {
                 self.surface.configure(&gpu.device, &self.config);
                 Ok(None)
             }
-            wgpu::CurrentSurfaceTexture::Lost => anyhow::bail!("the lock surface is lost"),
+            wgpu::CurrentSurfaceTexture::Lost => {
+                self.lost = true;
+                Ok(None)
+            }
             wgpu::CurrentSurfaceTexture::Validation => {
                 anyhow::bail!("the lock surface reported a validation error")
             }

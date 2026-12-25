@@ -65,6 +65,7 @@ impl Flow {
             Input::Clear => self.password.clear(),
             Input::Enter if !self.password.is_empty() => {
                 self.phase = Phase::Checking;
+                self.wrong_until = None;
                 return Some(self.password.take());
             }
             Input::Enter => {}
@@ -197,6 +198,16 @@ mod tests {
         flow.finish(Ok(()), Instant::now(), &mut unlocker);
         assert_eq!(unlocker.0, 0);
         assert_eq!(flow.phase(), Phase::Typing);
+    }
+
+    #[test]
+    fn a_new_check_hides_the_last_failure() {
+        let mut flow = Flow::default();
+        type_and_check(&mut flow, "wrong", || AuthError::Rejected);
+        assert!(flow.shows_wrong(Instant::now()));
+        flow.key(Input::Text("again"));
+        assert!(flow.key(Input::Enter).is_some());
+        assert!(!flow.shows_wrong(Instant::now()));
     }
 
     #[test]

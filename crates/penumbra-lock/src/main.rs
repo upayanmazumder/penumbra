@@ -1,6 +1,6 @@
 //! `penumbra-lock`: a Wayland screen locker with the cover styles of penumbra.
 //!
-//! Exit codes: 0 unlocked, 1 error before or during the lock, 2 the compositor lacks
+//! Exit codes: 0 unlocked, 1 error or an unconfirmed unlock, 2 the compositor lacks
 //! `ext-session-lock-v1`, 3 the compositor refused the lock. SIGTERM and SIGINT exit with
 //! 143 and 130 and leave the session locked.
 
@@ -47,6 +47,12 @@ fn main() -> ExitCode {
             ExitCode::from(2)
         }
         Ok(Outcome::Refused) => ExitCode::from(3),
+        Ok(Outcome::Unconfirmed) => {
+            eprintln!(
+                "penumbra-lock: sent the unlock request but the compositor did not confirm it"
+            );
+            ExitCode::FAILURE
+        }
         Err(err) => {
             eprintln!("penumbra-lock: {err:#}");
             ExitCode::FAILURE
@@ -63,34 +69,28 @@ fn start(args: &Args) -> anyhow::Result<Outcome> {
     })
 }
 
-/// Reads `[lock]` from the config file. A missing or broken file gives the defaults.
+/// Reads `[lock]` from the config file.
+///
+/// A missing file gives the defaults. A broken file gives the defaults without controls, so that
+/// a typo never turns on controls that the user turned off.
 fn load_config() -> LockConfig {
+    let broken = |reason: String| {
+        eprintln!("penumbra-lock: using the default config without controls: {reason}");
+        LockConfig {
+            show_controls: false,
+            ..LockConfig::default()
+        }
+    };
     let path = match penumbra_core::paths::config_file() {
         Ok(path) => path,
-        Err(err) => {
-            eprintln!("penumbra-lock: using the default config: {err}");
-            return LockConfig::default();
-        }
+        Err(err) => return broken(err.to_string()),
     };
-    let text = match std::fs::read_to_string(&path) {
-        Ok(text) => text,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return LockConfig::default(),
-        Err(err) => {
-            eprintln!(
-                "penumbra-lock: using the default config: {}: {err}",
-                path.display()
-            );
-            return LockConfig::default();
-        }
-    };
-    match Config::from_toml_str(&text) {
-        Ok(config) => config.lock,
-        Err(err) => {
-            eprintln!(
-                "penumbra-lock: using the default config: {}: {err}",
-                path.display()
-            );
-            LockConfig::default()
-        }
+    match std::fs::read_to_string(&path) {
+        Ok(text) => match Config::from_toml_str(&text) {
+            Ok(config) => config.lock,
+            Err(err) => broken(format!("{}: {err}", path.display())),
+        },
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => LockConfig::default(),
+        Err(err) => broken(format!("{}: {err}", path.display())),
     }
 }

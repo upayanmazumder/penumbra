@@ -27,7 +27,7 @@ use smithay_client_toolkit::session_lock::{SessionLock, SessionLockState};
 use tokio::sync::mpsc::UnboundedSender;
 use wayland_client::globals::{GlobalList, registry_queue_init};
 use wayland_client::protocol::{
-    wl_keyboard::WlKeyboard, wl_pointer::WlPointer, wl_surface::WlSurface,
+    wl_keyboard::WlKeyboard, wl_pointer::WlPointer, wl_seat::WlSeat, wl_surface::WlSurface,
 };
 use wayland_client::{Connection, QueueHandle};
 
@@ -48,6 +48,19 @@ pub(crate) enum Outcome {
     Unsupported,
     /// The compositor refused the lock or ended it.
     Refused,
+    /// PAM accepted the password and the lock sent the unlock request, but the roundtrip that
+    /// confirms it failed.
+    Unconfirmed,
+}
+
+/// Where the unlock request stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Release {
+    Locked,
+    /// The compositor answered the roundtrip after the unlock request.
+    Confirmed,
+    /// The roundtrip after the unlock request failed.
+    Unconfirmed,
 }
 
 /// The inputs of [`run`].
@@ -61,18 +74,22 @@ pub(crate) struct Options {
 pub(crate) struct Session {
     lock: Option<ManuallyDrop<SessionLock>>,
     conn: Connection,
-    unlocked: bool,
+    release: Release,
 }
 
 impl Unlocker for Session {
     fn unlock(&mut self) {
-        if let Some(lock) = &self.lock {
-            lock.unlock();
-            if let Err(err) = self.conn.roundtrip() {
-                eprintln!("penumbra-lock: the unlock roundtrip failed: {err}");
+        let Some(lock) = &self.lock else {
+            return;
+        };
+        lock.unlock();
+        self.release = match self.conn.roundtrip() {
+            Ok(_) => Release::Confirmed,
+            Err(err) => {
+                eprintln!("penumbra-lock: the compositor did not confirm the unlock: {err}");
+                Release::Unconfirmed
             }
-            self.unlocked = true;
-        }
+        };
     }
 }
 
@@ -130,8 +147,10 @@ pub(crate) struct App {
     compositor: CompositorState,
     seat: SeatState,
     session: Session,
-    keyboard: Option<WlKeyboard>,
-    pointer: Option<WlPointer>,
+    /// The keyboard and the seat that owns it.
+    keyboard: Option<(WlSeat, WlKeyboard)>,
+    /// The pointer and the seat that owns it.
+    pointer: Option<(WlSeat, WlPointer)>,
     drag: Option<WlSurface>,
     ctrl: bool,
     ui: Ui,
@@ -172,7 +191,7 @@ pub(crate) fn run(options: Options) -> anyhow::Result<Outcome> {
         session: Session {
             lock: None,
             conn: conn.clone(),
-            unlocked: false,
+            release: Release::Locked,
         },
         keyboard: None,
         pointer: None,
@@ -284,12 +303,20 @@ impl App {
         self.ui
             .flow
             .finish(result, Instant::now(), &mut self.session);
-        if self.ui.flow.phase() == Phase::Unlocked && self.session.unlocked {
-            self.outcome = Some(Outcome::Unlocked);
+        if self.ui.flow.phase() != Phase::Unlocked {
+            return;
         }
+        self.outcome = match self.session.release {
+            Release::Confirmed => Some(Outcome::Unlocked),
+            Release::Unconfirmed => Some(Outcome::Unconfirmed),
+            Release::Locked => None,
+        };
     }
 
     fn set_media(&mut self, media: Media) {
+        if !media.present {
+            self.drag = None;
+        }
         if media.present && !self.ui.media.present {
             let _ = self.ui.volume_tx.send(VolumeRequest::Read);
         }

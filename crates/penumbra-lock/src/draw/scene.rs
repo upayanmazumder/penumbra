@@ -187,15 +187,19 @@ pub(crate) fn labels(scene: &Scene<'_>) -> Vec<Label> {
 
 fn status(scene: &Scene<'_>) -> (String, [u8; 4]) {
     let mut parts = Vec::new();
-    if scene.wrong {
-        parts.push("Wrong password");
-    } else if scene.checking {
+    if scene.checking {
         parts.push("Checking");
+    } else if scene.wrong {
+        parts.push("Wrong password");
     }
     if scene.caps_lock {
         parts.push("Caps Lock is on");
     }
-    let color = if scene.wrong { WRONG_TEXT } else { DIM_TEXT };
+    let color = if scene.wrong && !scene.checking {
+        WRONG_TEXT
+    } else {
+        DIM_TEXT
+    };
     (parts.join("  ·  "), color)
 }
 

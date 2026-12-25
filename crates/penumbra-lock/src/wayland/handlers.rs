@@ -131,41 +131,82 @@ impl SeatHandler for App {
         seat: wl_seat::WlSeat,
         capability: Capability,
     ) {
-        if capability == Capability::Keyboard && self.keyboard.is_none() {
-            match self.seat.get_keyboard(qh, &seat, None) {
-                Ok(keyboard) => self.keyboard = Some(keyboard),
-                Err(err) => eprintln!("penumbra-lock: cannot use the keyboard: {err}"),
-            }
-        }
-        if capability == Capability::Pointer && self.pointer.is_none() {
-            match self.seat.get_pointer(qh, &seat) {
-                Ok(pointer) => self.pointer = Some(pointer),
-                Err(err) => eprintln!("penumbra-lock: cannot use the pointer: {err}"),
-            }
-        }
+        self.bind(qh, &seat, capability);
     }
 
     fn remove_capability(
         &mut self,
         _: &Connection,
-        _: &QueueHandle<Self>,
-        _: wl_seat::WlSeat,
+        qh: &QueueHandle<Self>,
+        seat: wl_seat::WlSeat,
         capability: Capability,
     ) {
+        self.release(&seat, capability);
+        self.rebind(qh);
+    }
+
+    fn remove_seat(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat) {
+        self.release(&seat, Capability::Keyboard);
+        self.release(&seat, Capability::Pointer);
+        self.rebind(qh);
+    }
+}
+
+impl App {
+    /// Takes the keyboard or pointer of `seat` unless another seat already supplies one.
+    fn bind(&mut self, qh: &QueueHandle<Self>, seat: &wl_seat::WlSeat, capability: Capability) {
+        if capability == Capability::Keyboard && self.keyboard.is_none() {
+            match self.seat.get_keyboard(qh, seat, None) {
+                Ok(keyboard) => self.keyboard = Some((seat.clone(), keyboard)),
+                Err(err) => eprintln!("penumbra-lock: cannot use the keyboard: {err}"),
+            }
+        }
+        if capability == Capability::Pointer && self.pointer.is_none() {
+            match self.seat.get_pointer(qh, seat) {
+                Ok(pointer) => self.pointer = Some((seat.clone(), pointer)),
+                Err(err) => eprintln!("penumbra-lock: cannot use the pointer: {err}"),
+            }
+        }
+    }
+
+    /// Releases the device of `capability` when `seat` owns it.
+    fn release(&mut self, seat: &wl_seat::WlSeat, capability: Capability) {
         if capability == Capability::Keyboard
-            && let Some(keyboard) = self.keyboard.take()
+            && self
+                .keyboard
+                .as_ref()
+                .is_some_and(|(owner, _)| owner == seat)
+            && let Some((_, keyboard)) = self.keyboard.take()
         {
             keyboard.release();
         }
         if capability == Capability::Pointer
-            && let Some(pointer) = self.pointer.take()
+            && self
+                .pointer
+                .as_ref()
+                .is_some_and(|(owner, _)| owner == seat)
+            && let Some((_, pointer)) = self.pointer.take()
         {
             pointer.release();
             self.drag = None;
         }
     }
 
-    fn remove_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: wl_seat::WlSeat) {}
+    /// Takes a missing keyboard or pointer from any seat that still has one.
+    fn rebind(&mut self, qh: &QueueHandle<Self>) {
+        let seats: Vec<wl_seat::WlSeat> = self.seat.seats().collect();
+        for seat in seats {
+            let Some(info) = self.seat.info(&seat) else {
+                continue;
+            };
+            if info.has_keyboard {
+                self.bind(qh, &seat, Capability::Keyboard);
+            }
+            if info.has_pointer {
+                self.bind(qh, &seat, Capability::Pointer);
+            }
+        }
+    }
 }
 
 impl ProvidesRegistryState for App {

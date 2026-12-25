@@ -7,6 +7,8 @@ use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, Poin
 use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_surface};
 use wayland_client::{Connection, QueueHandle};
 
+use zeroize::Zeroize;
+
 use super::App;
 use crate::flow::Input;
 use crate::layout::{Control, Hit};
@@ -16,15 +18,14 @@ use crate::media::{MediaCommand, SEEK_US};
 const BTN_LEFT: u32 = 0x110;
 
 /// What a key does on the lock screen.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum Key {
-    Password(Input<'static>),
-    Text(String),
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Key<'a> {
+    Password(Input<'a>),
     Media(MediaCommand),
 }
 
 /// Maps a key press. Control characters never reach the password.
-pub(crate) fn map_key(keysym: Keysym, utf8: Option<&str>, ctrl: bool) -> Option<Key> {
+pub(crate) fn map_key(keysym: Keysym, utf8: Option<&str>, ctrl: bool) -> Option<Key<'_>> {
     let key = match keysym {
         Keysym::Return | Keysym::KP_Enter | Keysym::ISO_Enter => Key::Password(Input::Enter),
         Keysym::BackSpace => Key::Password(Input::Backspace),
@@ -35,7 +36,7 @@ pub(crate) fn map_key(keysym: Keysym, utf8: Option<&str>, ctrl: bool) -> Option<
         Keysym::XF86_AudioPrev => Key::Media(MediaCommand::Previous),
         _ => {
             let text = utf8.filter(|t| !t.is_empty() && !t.chars().any(char::is_control))?;
-            Key::Text(text.to_owned())
+            Key::Password(Input::Text(text))
         }
     };
     Some(key)
@@ -53,19 +54,14 @@ fn command(control: Control) -> MediaCommand {
 
 impl App {
     fn key(&mut self, event: &KeyEvent, ctrl: bool) {
-        let input = match map_key(event.keysym, event.utf8.as_deref(), ctrl) {
-            Some(Key::Password(input)) => input,
-            Some(Key::Text(text)) => {
-                if let Some(password) = self.ui.flow.key(Input::Text(&text)) {
+        match map_key(event.keysym, event.utf8.as_deref(), ctrl) {
+            Some(Key::Password(input)) => {
+                if let Some(password) = self.ui.flow.key(input) {
                     self.submit(password);
                 }
-                return;
             }
-            Some(Key::Media(command)) => return self.ui.command(command),
-            None => return,
-        };
-        if let Some(password) = self.ui.flow.key(input) {
-            self.submit(password);
+            Some(Key::Media(command)) => self.ui.command(command),
+            None => {}
         }
     }
 
@@ -93,7 +89,11 @@ impl App {
                 None => {}
             },
             PointerEventKind::Motion { .. } if self.drag.as_ref() == Some(&event.surface) => {
-                self.ui.set_volume(layout.slider_value(x));
+                if layout.slider.is_some() {
+                    self.ui.set_volume(layout.slider_value(x));
+                } else {
+                    self.drag = None;
+                }
             }
             PointerEventKind::Release {
                 button: BTN_LEFT, ..
@@ -135,10 +135,12 @@ impl KeyboardHandler for App {
         _: &QueueHandle<Self>,
         _: &wl_keyboard::WlKeyboard,
         _: u32,
-        event: KeyEvent,
+        mut event: KeyEvent,
     ) {
         let ctrl = self.ctrl;
         self.key(&event, ctrl);
+        // The text of the key may be part of the password.
+        event.utf8.zeroize();
     }
 
     fn repeat_key(
@@ -212,7 +214,7 @@ mod tests {
         Some(Key::Password(Input::Clear))
     )]
     #[case(Keysym::u, Some("\u{15}"), true, Some(Key::Password(Input::Clear)))]
-    #[case(Keysym::a, Some("a"), false, Some(Key::Text("a".to_owned())))]
+    #[case(Keysym::a, Some("a"), false, Some(Key::Password(Input::Text("a"))))]
     #[case(Keysym::Tab, Some("\t"), false, None)]
     #[case(Keysym::Shift_L, None, false, None)]
     #[case(
@@ -225,7 +227,7 @@ mod tests {
         #[case] keysym: Keysym,
         #[case] utf8: Option<&str>,
         #[case] ctrl: bool,
-        #[case] expected: Option<Key>,
+        #[case] expected: Option<Key<'static>>,
     ) {
         assert_eq!(map_key(keysym, utf8, ctrl), expected);
     }

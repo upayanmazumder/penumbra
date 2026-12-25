@@ -61,7 +61,9 @@ impl App {
         let Some(lock) = self.session.lock.as_deref() else {
             return;
         };
-        if self.session.unlocked || self.views.iter().any(|v| v.output == output) {
+        if self.session.release != super::Release::Locked
+            || self.views.iter().any(|v| v.output == output)
+        {
             return;
         }
         let scale = self
@@ -125,7 +127,15 @@ impl App {
 
     /// Draws view `i` unless its last frame is still pending.
     pub(super) fn draw(&mut self, i: usize, show: Show) -> anyhow::Result<()> {
-        if self.views[i].frame_pending || self.views[i].renderer.is_none() {
+        if self.views[i]
+            .renderer
+            .as_ref()
+            .is_some_and(SurfaceRenderer::is_lost)
+        {
+            // A lost wgpu surface cannot recover. The next line makes a new one.
+            self.views[i].renderer = None;
+        }
+        if self.views[i].frame_pending || self.views[i].size.is_none() {
             return Ok(());
         }
         self.ensure_renderer(i)?;

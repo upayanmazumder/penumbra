@@ -67,24 +67,41 @@ socket_ready() {
 }
 wait_for socket_ready || { cat "$work/sway.log" >&2; echo "e2e-lock: sway did not start" >&2; exit 1; }
 
+# Compares screenshots. "varied A" is true when A is not one color. "same A B" is true when A
+# and B hold the same pixels.
+pixels() {
+  python3 - "$@" << 'PY'
+import sys
+
+
+def read(path):
+    data = open(path, "rb").read()
+    parts = data.split(maxsplit=4)
+    assert parts[0] == b"P6", "grim must write binary PPM"
+    width, height = int(parts[1]), int(parts[2])
+    return parts[4][: width * height * 3]
+
+
+mode = sys.argv[1]
+first = read(sys.argv[2])
+samples = range(0, len(first) - 2, 3 * 97)
+if mode == "varied":
+    ok = len({first[i : i + 3] for i in samples}) > 1
+else:
+    ok = first == read(sys.argv[3])
+sys.exit(0 if ok else 1)
+PY
+}
+
+grim -t ppm "$work/before.ppm"
+
 "$lock_bin" --pam-service "$service" > "$work/lock.log" 2>&1 &
 lock_pid=$!
 
-# True when the screen is not one uniform color, so the lock UI is visible.
 lock_visible() {
   kill -0 "$lock_pid" 2> /dev/null || return 1
   grim -t ppm "$work/shot.ppm" 2> /dev/null || return 1
-  python3 - "$work/shot.ppm" << 'PY'
-import sys
-
-data = open(sys.argv[1], "rb").read()
-parts = data.split(maxsplit=4)
-assert parts[0] == b"P6", "grim must write binary PPM"
-width, height = int(parts[1]), int(parts[2])
-pixels = parts[4][: width * height * 3]
-colors = {pixels[i : i + 3] for i in range(0, len(pixels), 3 * 97)}
-sys.exit(0 if len(colors) > 1 else 1)
-PY
+  ! pixels same "$work/shot.ppm" "$work/before.ppm" && pixels varied "$work/shot.ppm"
 }
 if ! wait_for lock_visible; then
   cat "$work/lock.log" >&2
@@ -112,4 +129,15 @@ if [ "$status" -ne 0 ]; then
   echo "e2e-lock: penumbra-lock exited with $status, expected 0" >&2
   exit 1
 fi
-echo "e2e-lock: unlocked with exit 0"
+echo "e2e-lock: penumbra-lock exited with 0"
+
+# The compositor shows the desktop again only when it released the lock. A locker that exits
+# without unlocking leaves Sway on its locked screen.
+desktop_back() {
+  grim -t ppm "$work/after.ppm" 2> /dev/null && pixels same "$work/after.ppm" "$work/before.ppm"
+}
+if ! wait_for desktop_back; then
+  echo "e2e-lock: the compositor still shows a locked screen" >&2
+  exit 1
+fi
+echo "e2e-lock: the compositor released the lock"

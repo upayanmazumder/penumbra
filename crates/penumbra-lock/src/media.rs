@@ -4,7 +4,6 @@
 //! the bus fails, the lock shows no track and no controls.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use calloop::channel::Sender;
@@ -26,7 +25,6 @@ pub(crate) struct Media {
     pub(crate) title: String,
     pub(crate) artists: String,
     pub(crate) playing: bool,
-    pub(crate) art_path: Option<PathBuf>,
     pub(crate) art: Option<Arc<RgbaImage>>,
 }
 
@@ -128,10 +126,8 @@ fn set_track(media: &mut Media, dict: &HashMap<String, OwnedVariant>) {
         .unwrap_or_default();
     media.title = info.track.title;
     media.artists = info.track.artists.join(", ");
-    if media.art_path != info.art_path {
-        media.art = info.art_path.as_deref().and_then(load_art);
-        media.art_path = info.art_path;
-    }
+    // A player can reuse one file for every track, so each new track reads the art again.
+    media.art = info.art_path.as_deref().and_then(load_art);
 }
 
 fn load_art(path: &std::path::Path) -> Option<Arc<RgbaImage>> {
