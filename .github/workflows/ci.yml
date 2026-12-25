@@ -76,6 +76,35 @@ jobs:
       - run: cargo build --locked -p penumbrad -p penumbra-cli
       - run: make e2e-${{ matrix.backend }}
 
+  install:
+    name: install
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $SYSTEM_PACKAGES appstream desktop-file-utils
+      - name: Install the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Check the default config for drift
+        run: |
+          cargo xtask dist-assets --out target/drift
+          diff -u dist/config.toml target/drift/config.toml
+      - name: Validate desktop and AppStream files
+        run: |
+          desktop-file-validate dist/*.desktop
+          appstreamcli validate --no-net dist/dev.upayan.Penumbra.metainfo.xml
+      - name: Compare the installed files with the manifest
+        run: |
+          stage="$(mktemp -d)"
+          make install DESTDIR="$stage" PREFIX=/usr
+          (cd "$stage" && find . -type f | sed 's#^\./##' | LC_ALL=C sort) > target/installed.txt
+          LC_ALL=C sort tests/install-manifest.txt | diff -u - target/installed.txt
+
   deny:
     name: deny
     runs-on: ubuntu-24.04

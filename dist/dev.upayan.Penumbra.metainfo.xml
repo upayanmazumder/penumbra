@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>dev.upayan.Penumbra</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>Penumbra</name>
+  <summary>Ambient edge lighting for Linux desktops</summary>
+  <description>
+    <p>Penumbra draws a glow along the screen edges. It uses colors from album covers and moves with the beat.</p>
+    <p>Choose an effect, set custom colors, or open the full-screen cover viewer.</p>
+  </description>
+  <launchable type="desktop-id">dev.upayan.Penumbra.Settings.desktop</launchable>
+  <url type="homepage">https://github.com/upayanmazumder/penumbra</url>
+  <url type="bugtracker">https://github.com/upayanmazumder/penumbra/issues</url>
+  <developer id="dev.upayan">
+    <name>Upayan Mazumder</name>
+  </developer>
+  <content_rating type="oars-1.1"/>
+</component>

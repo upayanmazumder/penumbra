@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Penumbra Settings
+Comment=Configure ambient edge lighting
+Exec=penumbra-settings
+Icon=dev.upayan.Penumbra
+Terminal=false
+StartupNotify=true
+Categories=Settings;DesktopSettings;
