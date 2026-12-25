@@ -85,6 +85,17 @@ fn opacity_zero_is_fully_transparent() {
 }
 
 #[test]
+fn flash_draws_at_rest_without_restoring_the_base_glow() {
+    let Some(gpu) = common::gpu() else { return };
+    let mut u = uniforms(0.0);
+    u.flash = [0.0, 1.0, 0.0, 1.0];
+    let image = render_offscreen(&gpu, "glow", W, H, &u).unwrap();
+    let edge = image.get_pixel(2, H / 2);
+    assert_eq!(edge.0, [0, 255, 0, 255]);
+    assert_eq!(image.get_pixel(W / 2, H / 2).0, [0; 4]);
+}
+
+#[test]
 fn every_builtin_renders() {
     let Some(gpu) = common::gpu() else { return };
     let mut u = uniforms(1.0);

@@ -8,7 +8,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_protocols::wp::fractional_scale::v1::client::wp_fractional_scale_v1::WpFractionalScaleV1;
 use wayland_protocols::wp::viewporter::client::wp_viewport::WpViewport;
 
-use crate::strip::{Edge, Rect};
+use crate::strip::{Edge, Rect, output_scale};
 
 /// The strips of one lit output.
 pub(super) struct Head {
@@ -18,6 +18,18 @@ pub(super) struct Head {
     /// The output size in logical px.
     pub(super) logical: (u32, u32),
     pub(super) band: u32,
+}
+
+impl Head {
+    /// The preferred fractional scale × 120 of the first strip that has one.
+    pub(super) fn scale120(&self) -> Option<u32> {
+        self.strips.iter().find_map(|strip| strip.scale120)
+    }
+
+    /// True while `wp_fractional_scale_v1` has not yet sent a scale for any strip.
+    pub(super) fn waits_for_scale(&self) -> bool {
+        !self.strips.is_empty() && self.scale120().is_none()
+    }
 }
 
 /// One layer surface and the target that draws into it.
@@ -41,10 +53,7 @@ pub(super) struct Strip {
 
 impl Strip {
     pub(super) fn scale(&self) -> f64 {
-        match self.scale120 {
-            Some(scale) => f64::from(scale) / 120.0,
-            None => f64::from(self.buffer_scale.max(1)),
-        }
+        output_scale(self.scale120, self.buffer_scale)
     }
 
     pub(super) fn surface(&self) -> &WlSurface {

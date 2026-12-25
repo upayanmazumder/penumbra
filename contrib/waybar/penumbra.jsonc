@@ -1,0 +1,7 @@
+{
+  "custom/penumbra": {
+    "exec": "penumbra status --format '{artist} – {title}'",
+    "interval": 2,
+    "escape": true
+  }
+}

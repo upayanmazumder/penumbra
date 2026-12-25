@@ -51,6 +51,31 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: dbus-run-session -- cargo test --workspace --all-features --locked
 
+  e2e:
+    name: e2e-${{ matrix.backend }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [wayland, x11]
+    env:
+      WGPU_BACKEND: vulkan
+      PENUMBRA_BIN_DIR: ${{ github.workspace }}/target/debug
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends $SYSTEM_PACKAGES \
+            sway grim imagemagick xvfb xauth picom python3-dbus python3-gi
+      - name: Install the toolchain
+        run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo build --locked -p penumbrad -p penumbra-cli
+      - run: make e2e-${{ matrix.backend }}
+
   deny:
     name: deny
     runs-on: ubuntu-24.04

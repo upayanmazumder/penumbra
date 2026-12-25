@@ -72,12 +72,17 @@ impl Dispatch2<WpFractionalScaleV1, Wayland> for FracData {
         let Some((h, s)) = state.find(&self.0) else {
             return;
         };
+        let before = state.heads[h].scale120();
         let strip = &mut state.heads[h].strips[s];
         if strip.scale120 == Some(scale) {
             return;
         }
         strip.scale120 = Some(scale);
+        let changed = state.heads[h].scale120() != before;
         state.refresh(h, s);
+        if changed {
+            state.emit_outputs(None);
+        }
     }
 }
 
@@ -97,8 +102,12 @@ impl CompositorHandler for Wayland {
             return;
         }
         strip.buffer_scale = factor.max(1);
-        if strip.scale120.is_none() {
-            self.refresh(h, s);
+        if strip.scale120.is_some() {
+            return;
+        }
+        self.refresh(h, s);
+        if s == 0 && self.heads[h].scale120().is_none() {
+            self.emit_outputs(None);
         }
     }
 

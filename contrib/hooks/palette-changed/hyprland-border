@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+
+primary=${PENUMBRA_COLOR_A#\#}
+secondary=${PENUMBRA_COLOR_B#\#}
+[ "${#primary}" = 6 ] && [ "${#secondary}" = 6 ] || exit 1
+case $primary$secondary in *[!0-9a-fA-F]*) exit 1 ;; esac
+
+config="hl.config({general={col={active_border={colors={'rgb($primary)','rgb($secondary)'},angle=45}}}})"
+if [ "$(hyprctl eval "$config" 2>/dev/null)" = ok ]; then
+    exit 0
+fi
+
+hyprctl keyword general:col.active_border "rgb($primary) rgb($secondary) 45deg"
