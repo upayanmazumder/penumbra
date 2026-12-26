@@ -1,5 +1,46 @@
-// The default edge glow.
+// The default edge glow: a ribbon of light on the screen border with a soft haze inward.
+// The ribbon width changes along the border and flows slowly. The beat makes it swell.
+
+// The position along the border as an angle around the screen center, in -pi..pi.
+// The angle is taken in a square space, so each edge covers a quarter turn. It has no seams in
+// the corners.
+fn glow_border_angle(px: vec2<f32>) -> f32 {
+  let v = (px - p.resolution * 0.5) / max(p.resolution, vec2<f32>(1.0));
+  return atan2(v.y, v.x);
+}
+
+// A smooth value in 0..1 that loops once around the border. Whole-number frequencies keep the
+// wrap on the left edge invisible.
+fn glow_wave(u: f32, t: f32) -> f32 {
+  let n = 0.55 * sin(1.0 * u + 0.35 * t)
+        + 0.35 * sin(2.0 * u - 0.50 * t + 1.3)
+        + 0.25 * sin(3.0 * u + 0.65 * t + 2.1)
+        + 0.08 * sin(5.0 * u - 0.90 * t + 4.0);
+  return clamp(0.5 + 0.5 * n / 1.23, 0.0, 1.0);
+}
+
 fn effect(px: vec2<f32>) -> vec4<f32> {
-  let a = glow_falloff(edge_distance(px));
+  let d = edge_distance(px);
+  let base = max(p.thickness, 1.0);
+  let reach = base + max(p.spread, 0.0);
+  let u = glow_border_angle(px);
+  let wave = glow_wave(u, p.time);
+
+  // Thin along most of the border, with a few wide swells. The beat and level widen it.
+  let swell = pow(wave, 2.2);
+  let pulse = 1.0 + 0.45 * p.beat + 0.2 * p.level;
+  let width = min(max(base * mix(0.4, 4.0, swell) * pulse, 2.0), reach * 0.5);
+  let soft = max(1.0, width * 0.25);
+  let ribbon = 1.0 - smoothstep(width - soft, width + soft, d);
+
+  // A bright bloom hugs the ribbon. A faint tail follows it and ends at thickness + spread.
+  let past = max(d - width, 0.0);
+  let x = clamp(past / max(reach - width, 1.0), 0.0, 1.0);
+  let bloom = 0.65 * exp(-past / (0.6 * width + 2.0));
+  let tail = 0.22 * exp(-past / max(0.28 * p.spread, 1.0));
+  let strength = mix(0.7, 1.2, swell) * (0.7 + 0.7 * p.beat);
+  let glow = min((bloom + tail) * strength, 1.0) * pow(1.0 - x, 1.5);
+
+  let a = clamp(ribbon + glow * (1.0 - ribbon), 0.0, 1.0);
   return vec4<f32>(palette_at(px) * a, a);
 }
