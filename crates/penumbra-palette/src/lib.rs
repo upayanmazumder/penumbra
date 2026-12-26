@@ -30,9 +30,9 @@ const MIN_SECONDARY_SHARE: f32 = 0.05;
 /// The hue step from primary to secondary when no cluster qualifies.
 const FALLBACK_HUE_STEP: f32 = 40.0;
 /// The least chroma of an output color.
-const MIN_OUTPUT_CHROMA: f32 = 0.08;
+const MIN_OUTPUT_CHROMA: f32 = 0.14;
 /// The lightness range of an output color.
-const OUTPUT_LIGHTNESS: std::ops::RangeInclusive<f32> = 0.45..=0.85;
+const OUTPUT_LIGHTNESS: std::ops::RangeInclusive<f32> = 0.62..=0.85;
 
 /// An error from palette extraction.
 #[derive(Debug, thiserror::Error)]
@@ -241,7 +241,7 @@ mod tests {
             c: 0.01,
             h: 1.0,
         });
-        assert_eq!((dark.l, dark.c, dark.h), (0.45, 0.08, 1.0));
+        assert_eq!((dark.l, dark.c, dark.h), (0.62, 0.14, 1.0));
         let light = adjust(Lch {
             l: 0.99,
             c: 0.3,

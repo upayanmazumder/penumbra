@@ -71,7 +71,7 @@ fn black_image_gives_a_light_enough_palette() {
     let palette = extract(&encode(&black, ImageFormat::Png).unwrap()).unwrap();
     for color in [palette.primary, palette.secondary] {
         let (l, _) = lightness_and_hue(color);
-        assert!(l >= 0.45, "{color} has L {l}");
+        assert!(l >= 0.62, "{color} has L {l}");
     }
     assert_ne!(palette.primary, palette.secondary);
 }
@@ -118,7 +118,7 @@ proptest! {
         let palette = extract_image(&img.into());
         for color in [palette.primary, palette.secondary] {
             let (l, _) = lightness_and_hue(color);
-            prop_assert!((0.45..=0.85).contains(&l), "{} has L {}", color, l);
+            prop_assert!((0.62..=0.85).contains(&l), "{} has L {}", color, l);
         }
     }
 }

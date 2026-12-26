@@ -35,12 +35,15 @@ A file `effects/<name>.wgsl` defines only `fn effect(px: vec2<f32>) -> vec4<f32>
 - `var<uniform> p: Penumbra`
 - `fn edge_distance(px: vec2<f32>) -> f32`: distance inward from the rounded screen border, 0 at the border.
 - `fn glow_falloff(d: f32) -> f32`: 1 inside `thickness`, then a smooth fall to 0 at `thickness + spread`, scaled by `1 + 0.6 * beat`.
+- `fn edge_mask(px: vec2<f32>) -> f32`: 1 inside the rounded screen border, 0 outside it, with 1 px of antialiasing.
 - `fn palette_at(px: vec2<f32>) -> vec3<f32>`: solid `color_a`, or a gradient that rotates around the screen center by `time * gradient_speed`.
 - `fn band(i: u32) -> f32`
 
 ## Postlude
 
-The postlude multiplies by `opacity` and `brightness`, adds `flash.rgb * glow_falloff(edge_distance(px))`, and clamps.
+The postlude multiplies by `opacity` and `brightness`, adds `flash.rgb * glow_falloff(edge_distance(px))`, clamps, and multiplies by `edge_mask(px)`.
+
+The built-in `glow` draws a rim of width `thickness` and a soft haze that fades over `spread`. The beat widens the haze and brightens it.
 
 ## Built-ins and errors
 
