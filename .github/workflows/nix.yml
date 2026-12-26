@@ -1,0 +1,32 @@
+name: Nix
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nix-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  nix:
+    name: nix
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+        with:
+          extra_nix_config: experimental-features = nix-command flakes
+      - run: nix build --print-build-logs
+      - name: Check the version
+        run: |
+          result/bin/penumbrad --version
+          test -f result/share/penumbra/config.toml
+          test -f result/lib/systemd/user/penumbra.service
+          grep -q "^ExecStart=/nix/store/" result/lib/systemd/user/penumbra.service
