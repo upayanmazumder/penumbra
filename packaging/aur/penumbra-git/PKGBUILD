@@ -1,6 +1,6 @@
 # Maintainer: Upayan Mazumder
 pkgname=penumbra-git
-pkgver=0.1.0.r0.g0000000
+pkgver=0.0.0.r24.gd89e3bc
 pkgrel=1
 pkgdesc='Ambient edge lighting for Linux desktops that follows your music (git version)'
 arch=(x86_64 aarch64)
@@ -8,6 +8,7 @@ url='https://github.com/upayanmazumder/penumbra'
 license=('MIT OR Apache-2.0')
 depends=(wayland libxkbcommon pipewire libpulse gtk4 libadwaita pam vulkan-icd-loader)
 makedepends=(git rust cargo clang pkgconf)
+options=(!lto)
 provides=(penumbra)
 conflicts=(penumbra)
 backup=(etc/pam.d/penumbra-lock)
@@ -16,8 +17,12 @@ sha256sums=('SKIP')
 
 pkgver() {
   cd "$pkgname"
-  git describe --long --tags --match 'v*' 2>/dev/null | sed -E 's/^v//; s/-([0-9]+)-g/.r\1.g/' ||
+  local described
+  if described=$(git describe --long --tags --match 'v*' 2>/dev/null); then
+    printf '%s' "$described" | sed -E 's/^v//; s/-([0-9]+)-g/.r\1.g/'
+  else
     printf '0.0.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short HEAD)"
+  fi
 }
 
 prepare() {
@@ -29,6 +34,8 @@ prepare() {
 build() {
   cd "$pkgname"
   export CARGO_HOME="$srcdir/cargo" CARGO_TARGET_DIR=target
+  # aws-lc-sys fails to link with the makepkg C flags.
+  unset CFLAGS CXXFLAGS LDFLAGS
   cargo build --release --locked --workspace
 }
 
