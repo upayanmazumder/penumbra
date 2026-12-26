@@ -25,6 +25,9 @@ Read [ARCHITECTURE.md](ARCHITECTURE.md) for the design. Follow [docs/spec/](docs
 
 - `make help` lists all targets.
 - `make check` runs the CI checks: format, clippy and tests.
+- Local checks use debug builds with `--workspace`. A `-p` subset or `--release` changes feature unification or the profile and rebuilds the dependencies.
+- Do not set `RUSTFLAGS` for local checks. A different `RUSTFLAGS` value rebuilds everything. makepkg adds its own flags from `/etc/makepkg.conf.d/rust.conf`.
+- Set `RUSTC_WRAPPER=sccache` to share compiled dependencies between checkouts and makepkg runs.
 - `make e2e-wayland`, `make e2e-x11`, `make e2e-lock` run the end-to-end tests.
 - `make install DESTDIR=...` installs the files in `docs/spec/install-layout.md`.
 

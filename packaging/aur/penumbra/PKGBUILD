@@ -15,20 +15,17 @@ sha256sums=('SKIP')
 
 prepare() {
   cd "$pkgname-$pkgver"
-  export CARGO_HOME="$srcdir/cargo"
   cargo fetch --locked
 }
 
 build() {
   cd "$pkgname-$pkgver"
-  export CARGO_HOME="$srcdir/cargo" CARGO_TARGET_DIR=target
-  # aws-lc-sys fails to link with the makepkg C flags.
-  unset CFLAGS CXXFLAGS LDFLAGS
+  export CARGO_TARGET_DIR=target
   cargo build --release --locked --workspace
 }
 
 package() {
   cd "$pkgname-$pkgver"
-  export CARGO_HOME="$srcdir/cargo" CARGO_TARGET_DIR=target CARGO_NET_OFFLINE=true
+  export CARGO_TARGET_DIR=target CARGO_NET_OFFLINE=true
   make install DESTDIR="$pkgdir" PREFIX=/usr
 }

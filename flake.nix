@@ -21,18 +21,9 @@
             pkg-config
             rustPlatform.bindgenHook
             wrapGAppsHook4
-            cmake
             gnumake
             patchelf
           ];
-
-          # cmake is only for aws-lc-sys. Penumbra has no CMake project.
-          dontUseCmakeConfigure = true;
-
-          # nixpkgs asks aws-lc-sys for a system copy, which is not packaged here. Build it from source.
-          preBuild = ''
-            unset AWS_LC_SYS_USE_SYSTEM
-          '';
 
           # Keep this list in step with the AUR `depends`.
           buildInputs = with pkgs; [
