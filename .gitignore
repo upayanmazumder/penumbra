@@ -4,3 +4,7 @@ result
 *.wasm
 !examples/**/*.wasm
 /stage
+/packaging/aur/*/src/
+/packaging/aur/*/pkg/
+/packaging/aur/*/*.pkg.tar.zst
+/packaging/aur/*/penumbra-git/

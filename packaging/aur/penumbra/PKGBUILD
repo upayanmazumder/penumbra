@@ -8,6 +8,7 @@ url='https://github.com/upayanmazumder/penumbra'
 license=('MIT OR Apache-2.0')
 depends=(wayland libxkbcommon pipewire libpulse gtk4 libadwaita pam vulkan-icd-loader)
 makedepends=(rust cargo clang pkgconf)
+options=(!lto)
 backup=(etc/pam.d/penumbra-lock)
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
 sha256sums=('SKIP')
@@ -21,6 +22,8 @@ prepare() {
 build() {
   cd "$pkgname-$pkgver"
   export CARGO_HOME="$srcdir/cargo" CARGO_TARGET_DIR=target
+  # aws-lc-sys fails to link with the makepkg C flags.
+  unset CFLAGS CXXFLAGS LDFLAGS
   cargo build --release --locked --workspace
 }
 
