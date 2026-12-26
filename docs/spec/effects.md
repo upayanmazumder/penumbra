@@ -43,7 +43,7 @@ A file `effects/<name>.wgsl` defines only `fn effect(px: vec2<f32>) -> vec4<f32>
 
 The postlude multiplies by `opacity` and `brightness`, adds `flash.rgb * glow_falloff(edge_distance(px))`, clamps, and multiplies by `edge_mask(px)`.
 
-The built-in `glow` draws a rim of width `thickness` and a soft haze that fades over `spread`. The beat widens the haze and brightens it.
+The built-in `glow` draws a ribbon on the border with a bloom and a haze inward. The ribbon width flows along the border between 0.4 and 4 times `thickness`. The haze ends at `thickness + spread`. The beat widens the ribbon and brightens the haze.
 
 ## Built-ins and errors
 

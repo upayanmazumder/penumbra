@@ -103,7 +103,7 @@ impl Default for GlowConfig {
             mode: GlowMode::Gradient,
             motion: Motion::Beat,
             thickness: 4,
-            spread: 40,
+            spread: 72,
             brightness: 1.0,
             corner_radius: 12,
             beat_decay_ms: 180,
