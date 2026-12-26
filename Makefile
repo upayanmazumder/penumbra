@@ -50,7 +50,8 @@ build-release:
 	cargo xtask dist-assets --out $(ASSETS)
 
 .PHONY: install
-install: build-release install-assets ## Install to DESTDIR and PREFIX
+install: build-release ## Install to DESTDIR and PREFIX
+	$(MAKE) install-assets
 	$(INSTALL_DIR) $(DESTDIR)$(PREFIX)/bin
 	for bin in $(BINS); do $(INSTALL_BIN) target/release/$$bin $(DESTDIR)$(PREFIX)/bin/$$bin; done
 
