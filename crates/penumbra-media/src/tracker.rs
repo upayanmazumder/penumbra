@@ -23,6 +23,9 @@ const PROPERTIES_IFACE: &str = "org.freedesktop.DBus.Properties";
 const DBUS_NAME: &str = "org.freedesktop.DBus";
 const CALL_TIMEOUT: Duration = Duration::from_secs(3);
 const EVENT_QUEUE: usize = 32;
+/// Some players miss `PropertiesChanged` on a track change. The tracker rereads the
+/// playing player at this interval.
+const POLL_INTERVAL: Duration = Duration::from_secs(2);
 
 /// A change of the active player.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -142,8 +145,11 @@ impl Tracker {
         mut changes: MessageStream,
         mut commands: mpsc::Receiver<Request>,
     ) {
+        let mut poll = tokio::time::interval(POLL_INTERVAL);
+        poll.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         while !self.closed {
             tokio::select! {
+                _ = poll.tick() => self.poll().await,
                 message = owners.next() => match message {
                     Some(Ok(message)) => self.on_owner_changed(&message).await,
                     Some(Err(error)) => tracing::debug!(%error, "bad NameOwnerChanged message"),
@@ -161,6 +167,18 @@ impl Tracker {
                 () = self.events.closed() => break,
             }
         }
+    }
+
+    /// Rereads the active player while it plays.
+    async fn poll(&mut self) {
+        let Some(name) = self.active.clone() else {
+            return;
+        };
+        if self.players.get(&name).map(|player| player.status) != Some(PlaybackStatus::Playing) {
+            return;
+        }
+        self.refresh(&name).await;
+        self.publish().await;
     }
 
     /// Adds the players that exist now.
