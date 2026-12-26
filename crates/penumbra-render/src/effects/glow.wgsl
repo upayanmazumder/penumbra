@@ -1,5 +1,6 @@
 // The default edge glow: a ribbon of light on the screen border with a soft haze inward.
-// The ribbon width changes along the border and flows slowly. The beat makes it swell.
+// The colors and the ribbon swells travel counterclockwise around the border at
+// `gradient_speed` turns per second. The beat makes the ribbon swell.
 
 // The position along the border as an angle around the screen center, in -pi..pi.
 // The angle is taken in a square space, so each edge covers a quarter turn. It has no seams in
@@ -19,12 +20,23 @@ fn glow_wave(u: f32, t: f32) -> f32 {
   return clamp(0.5 + 0.5 * n / 1.23, 0.0, 1.0);
 }
 
+// The two palette colors share the border. The blend zones between them are short.
+fn glow_color(phase: f32) -> vec3<f32> {
+  if (p.params.x < 0.5) {
+    return p.color_a.rgb;
+  }
+  let t = smoothstep(-0.55, 0.55, cos(phase));
+  return mix(p.color_b.rgb, p.color_a.rgb, t);
+}
+
 fn effect(px: vec2<f32>) -> vec4<f32> {
   let d = edge_distance(px);
   let base = max(p.thickness, 1.0);
   let reach = base + max(p.spread, 0.0);
-  let u = glow_border_angle(px);
-  let wave = glow_wave(u, p.time);
+  // The angle grows clockwise on screen, because y points down. Adding time to it moves the
+  // pattern counterclockwise.
+  let phase = glow_border_angle(px) + 6.2831853 * fract(p.time * p.params.y);
+  let wave = glow_wave(phase, p.time);
 
   // Thin along most of the border, with a few wide swells. The beat and level widen it.
   let swell = pow(wave, 2.2);
@@ -42,5 +54,5 @@ fn effect(px: vec2<f32>) -> vec4<f32> {
   let glow = min((bloom + tail) * strength, 1.0) * pow(1.0 - x, 1.5);
 
   let a = clamp(ribbon + glow * (1.0 - ribbon), 0.0, 1.0);
-  return vec4<f32>(palette_at(px) * a, a);
+  return vec4<f32>(glow_color(phase) * a, a);
 }
