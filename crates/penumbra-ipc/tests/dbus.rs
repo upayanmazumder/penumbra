@@ -394,7 +394,10 @@ async fn errors_map_to_the_spec_names() {
         .await
         .unwrap_err();
     assert_invalid_argument(err);
-    assert_eq!(mock.with(|s| s.config.glow.thickness), 6);
+    assert_eq!(
+        mock.with(|s| s.config.glow.thickness),
+        penumbra_core::Config::default().glow.thickness
+    );
 
     assert_invalid_argument(
         within(proxy.set_setting("glow.nope", "1"))

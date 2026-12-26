@@ -34,6 +34,15 @@ fn edge_distance(px: vec2<f32>) -> f32 {
   return max(-outside, 0.0);
 }
 
+// 1 inside the rounded screen border and 0 outside, with one px of antialiasing.
+fn edge_mask(px: vec2<f32>) -> f32 {
+  let half = p.resolution * 0.5;
+  let r = clamp(p.corner_radius, 0.0, min(half.x, half.y));
+  let q = abs(px - half) - (half - vec2<f32>(r));
+  let outside = length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0) - r;
+  return 1.0 - smoothstep(-0.5, 0.5, outside);
+}
+
 fn glow_falloff(d: f32) -> f32 {
   let reach = p.spread * (1.0 + 0.6 * p.beat);
   if (d <= p.thickness) {

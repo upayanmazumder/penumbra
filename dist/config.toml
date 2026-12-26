@@ -6,8 +6,8 @@ keep_awake_while_playing = true
 [glow]
 mode = "gradient" # solid | gradient
 motion = "beat" # beat | static | breathe
-thickness = 6 # px, 1..=64
-spread = 48 # px, 0..=256
+thickness = 4 # px, 1..=64
+spread = 40 # px, 0..=256
 brightness = 1.0 # 0.0..=2.0
 corner_radius = 12 # px, 0..=64
 beat_decay_ms = 180 # 50..=2000
