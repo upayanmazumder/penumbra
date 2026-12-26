@@ -12,7 +12,7 @@ help: ## List the targets
 check: ## Run the CI commands: format check, clippy and tests
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-	dbus-run-session -- cargo test --workspace --all-features --locked
+	dbus-run-session --config-file=tests/dbus-session.conf -- cargo test --workspace --all-features --locked
 
 .PHONY: fmt
 fmt: ## Format the code
@@ -20,7 +20,7 @@ fmt: ## Format the code
 
 .PHONY: test
 test: ## Run the tests
-	dbus-run-session -- cargo test --workspace --all-features --locked
+	dbus-run-session --config-file=tests/dbus-session.conf -- cargo test --workspace --all-features --locked
 
 .PHONY: deny
 deny: ## Check licenses and advisories with cargo-deny
