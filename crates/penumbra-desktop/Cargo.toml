@@ -15,7 +15,7 @@ x11 = ["dep:x11rb"]
 
 [dependencies]
 futures-util = { version = "0.3", default-features = false }
-penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
+penumbra-core = { path = "../penumbra-core" }
 thiserror.workspace = true
 tokio = { version = "1", features = ["sync"] }
 wayland-client = { version = "0.31", optional = true }

@@ -113,12 +113,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Print the package information
+      - name: Install namcap
+        run: pacman -Syu --noconfirm namcap
+      - name: Check the package files
         run: |
           useradd --create-home builder
           chown -R builder .
           for pkg in penumbra penumbra-bin penumbra-git; do
             su builder -c "cd packaging/aur/$pkg && makepkg --printsrcinfo"
+            namcap "packaging/aur/$pkg/PKGBUILD" | tee namcap.txt
+            if grep -q ' E: ' namcap.txt; then exit 1; fi
           done
 
   deny:

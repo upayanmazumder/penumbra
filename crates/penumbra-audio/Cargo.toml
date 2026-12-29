@@ -14,7 +14,7 @@ pipewire = ["dep:pipewire"]
 pulse = ["dep:libpulse-binding", "dep:libpulse-simple-binding"]
 
 [dependencies]
-penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
+penumbra-core = { path = "../penumbra-core" }
 arc-swap = "1.9"
 realfft = "3.5"
 thiserror.workspace = true

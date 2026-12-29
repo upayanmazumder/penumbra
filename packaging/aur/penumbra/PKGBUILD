@@ -6,8 +6,22 @@ pkgdesc='Ambient edge lighting for Linux desktops that follows your music'
 arch=(x86_64 aarch64)
 url='https://github.com/upayanmazumder/penumbra'
 license=('MIT OR Apache-2.0')
-depends=(wayland libxkbcommon pipewire libpulse gtk4 libadwaita pam vulkan-icd-loader)
-makedepends=(rust cargo clang pkgconf)
+depends=(
+  gcc-libs
+  glib2
+  glibc
+  gtk4
+  hicolor-icon-theme
+  libadwaita
+  libpulse
+  libxcb
+  libxkbcommon
+  pam
+  pipewire
+  vulkan-icd-loader
+  wayland
+)
+makedepends=(cargo clang)
 options=(!lto)
 backup=(etc/pam.d/penumbra-lock)
 source=("$pkgname-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
@@ -15,17 +29,18 @@ sha256sums=('SKIP')
 
 prepare() {
   cd "$pkgname-$pkgver"
-  cargo fetch --locked
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc --print host-tuple)"
 }
 
 build() {
   cd "$pkgname-$pkgver"
-  export CARGO_TARGET_DIR=target
-  cargo build --release --locked --workspace
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target CARGO_NET_OFFLINE=true
+  make build-release
 }
 
 package() {
   cd "$pkgname-$pkgver"
-  export CARGO_TARGET_DIR=target CARGO_NET_OFFLINE=true
+  export RUSTUP_TOOLCHAIN=stable CARGO_TARGET_DIR=target CARGO_NET_OFFLINE=true
   make install DESTDIR="$pkgdir" PREFIX=/usr
 }
