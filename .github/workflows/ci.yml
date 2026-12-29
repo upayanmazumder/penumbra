@@ -49,7 +49,7 @@ jobs:
       - name: Install the toolchain
         run: rustup show
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - run: dbus-run-session -- cargo test --workspace --all-features --locked
+      - run: dbus-run-session --config-file=tests/dbus-session.conf -- cargo test --workspace --all-features --locked
 
   e2e:
     name: e2e-${{ matrix.backend }}

@@ -12,7 +12,7 @@ help: ## List the targets
 check: ## Run the CI commands: format check, clippy and tests
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-	dbus-run-session -- cargo test --workspace --all-features --locked
+	dbus-run-session --config-file=tests/dbus-session.conf -- cargo test --workspace --all-features --locked
 
 .PHONY: fmt
 fmt: ## Format the code
@@ -20,7 +20,7 @@ fmt: ## Format the code
 
 .PHONY: test
 test: ## Run the tests
-	dbus-run-session -- cargo test --workspace --all-features --locked
+	dbus-run-session --config-file=tests/dbus-session.conf -- cargo test --workspace --all-features --locked
 
 .PHONY: deny
 deny: ## Check licenses and advisories with cargo-deny
@@ -50,7 +50,8 @@ build-release:
 	cargo xtask dist-assets --out $(ASSETS)
 
 .PHONY: install
-install: build-release install-assets ## Install to DESTDIR and PREFIX
+install: build-release ## Install to DESTDIR and PREFIX
+	$(MAKE) install-assets
 	$(INSTALL_DIR) $(DESTDIR)$(PREFIX)/bin
 	for bin in $(BINS); do $(INSTALL_BIN) target/release/$$bin $(DESTDIR)$(PREFIX)/bin/$$bin; done
 

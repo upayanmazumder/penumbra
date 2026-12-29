@@ -141,8 +141,8 @@ mod tests {
         assert_eq!(u.params[0], 1.0);
         assert_eq!(u.spectrum[7][3], 1.0);
         assert_eq!(u.spectrum[0][1], 1.0 / 31.0);
-        assert_eq!(u.thickness, 6.0);
-        assert_eq!(u.spread, 48.0);
+        assert_eq!(u.thickness, 4.0);
+        assert_eq!(u.spread, 72.0);
     }
 
     proptest! {

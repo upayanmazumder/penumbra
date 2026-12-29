@@ -64,7 +64,7 @@ mod tests {
     }
 
     #[rstest]
-    #[case("glow.thickness", "6")]
+    #[case("glow.thickness", "4")]
     #[case("glow.mode", "\"gradient\"")]
     #[case("enabled", "true")]
     #[case("colors.custom", "[\"#ff4fd8\", \"#5b8cff\"]")]
@@ -77,7 +77,7 @@ mod tests {
     fn table_prints_as_toml() {
         let config = Config::default().to_toml_string();
         let text = lookup(&config, "glow").unwrap();
-        assert!(text.contains("thickness = 6"), "{text}");
+        assert!(text.contains("thickness = 4"), "{text}");
     }
 
     #[rstest]

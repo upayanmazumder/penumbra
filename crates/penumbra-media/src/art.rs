@@ -6,12 +6,14 @@ use std::fs::{self, File};
 use std::io::Write as _;
 use std::os::unix::ffi::OsStringExt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 use percent_encoding::percent_decode_str;
 use sha2::{Digest, Sha256};
 use ureq::Agent;
+use ureq::tls::{TlsConfig, TlsProvider};
 
 use crate::error::ArtError;
 
@@ -38,8 +40,13 @@ impl ArtCache {
     }
 
     pub(crate) fn with_limits(dir: PathBuf, max_bytes: u64, max_files: usize) -> Self {
+        let tls = TlsConfig::builder()
+            .provider(TlsProvider::Rustls)
+            .unversioned_rustls_crypto_provider(Arc::new(ring_provider()))
+            .build();
         let agent = Agent::config_builder()
             .timeout_global(Some(TIMEOUT))
+            .tls_config(tls)
             .build()
             .new_agent();
         Self {
@@ -80,6 +87,13 @@ impl ArtCache {
         })
         .await?
     }
+}
+
+/// The ring TLS provider. rustls deprecates it because it lacks post-quantum key exchange.
+/// Album art is public data, and ring builds without the cmake step of aws-lc-sys.
+#[expect(deprecated, reason = "ring lacks only post-quantum key exchange")]
+fn ring_provider() -> rustls::crypto::CryptoProvider {
+    rustls::crypto::ring::default_provider()
 }
 
 /// RFC 3986: `ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )`.

@@ -6,6 +6,9 @@ use penumbra_core::config::PlayersConfig;
 use crate::MPRIS_PREFIX;
 use crate::error::MediaError;
 
+/// A proxy of another player. The player behind it is on the bus too.
+const PROXY_PLAYER: &str = "playerctld";
+
 /// Which players to prefer and which to ignore.
 ///
 /// Each entry is a glob on the bus name without the `org.mpris.MediaPlayer2.` prefix.
@@ -40,9 +43,10 @@ impl CompiledRules {
         })
     }
 
-    /// Returns true when an ignore glob matches the bus name.
+    /// Returns true for the proxy player and when an ignore glob matches the bus name.
     pub(crate) fn is_ignored(&self, bus_name: &str) -> bool {
-        self.ignore.is_match(suffix(bus_name))
+        let name = suffix(bus_name);
+        name == PROXY_PLAYER || self.ignore.is_match(name)
     }
 
     /// Returns the index of the first prefer glob that matches the bus name.
@@ -89,6 +93,7 @@ mod tests {
     #[case("org.mpris.MediaPlayer2.firefox", true)]
     #[case("org.mpris.MediaPlayer2.spotify", false)]
     #[case("org.mpris.MediaPlayer2.chromium.instance7", true)]
+    #[case("org.mpris.MediaPlayer2.playerctld", true)]
     fn ignore_matches_the_suffix(#[case] name: &str, #[case] ignored: bool) {
         let rules = rules(&[], &["firefox*", "chromium.*"]);
         assert_eq!(rules.is_ignored(name), ignored);
