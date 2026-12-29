@@ -13,8 +13,8 @@ keep_awake_while_playing = true
 [glow]
 mode = "gradient"               # solid | gradient
 motion = "beat"                 # beat | static | breathe
-thickness = 6                   # px, 1..=64
-spread = 48                     # px, 0..=256
+thickness = 4                   # px, 1..=64
+spread = 72                     # px, 0..=256
 brightness = 1.0                # 0.0..=2.0
 corner_radius = 12              # px, 0..=64
 beat_decay_ms = 180             # 50..=2000
@@ -36,7 +36,7 @@ list = []                       # connector names, for example "eDP-1". Must be 
 
 [players]
 prefer = []                     # globs on the bus name suffix, in priority order, for example "spotify"
-ignore = []                     # globs, for example "firefox*"
+ignore = []                     # globs, for example "firefox*". playerctld is always ignored
 
 [behavior]
 hide_on_fullscreen = true

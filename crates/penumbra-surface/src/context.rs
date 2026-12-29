@@ -127,10 +127,10 @@ mod tests {
         let u = frame.uniforms(strip, (1920, 1080), 1.5);
         assert_eq!(u.origin, [0.0, 81.0]);
         assert_eq!(u.resolution, [1920.0, 1080.0]);
-        assert_eq!(u.thickness, 9.0);
-        assert_eq!(u.spread, 72.0);
+        assert_eq!(u.thickness, 6.0);
+        assert_eq!(u.spread, 108.0);
         assert_eq!(u.corner_radius, 18.0);
         assert!(frame.visible());
-        assert_eq!(frame.band(), 54);
+        assert_eq!(frame.band(), 76);
     }
 }

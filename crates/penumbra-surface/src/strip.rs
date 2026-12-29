@@ -168,7 +168,7 @@ mod tests {
     #[test]
     fn band_adds_thickness_and_spread() {
         let glow = GlowConfig::default();
-        assert_eq!(band(&glow), 54);
+        assert_eq!(band(&glow), 76);
         let zero = GlowConfig {
             thickness: 0,
             spread: 0,

@@ -308,6 +308,7 @@ impl Tracker {
                 name,
                 status: player.status,
                 rank: player.rank,
+                has_art: player.track.as_ref().is_some_and(|t| t.art_url.is_some()),
                 started: player.started,
             })
             .collect();
