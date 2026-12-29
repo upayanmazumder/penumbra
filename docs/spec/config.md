@@ -36,7 +36,7 @@ list = []                       # connector names, for example "eDP-1". Must be 
 
 [players]
 prefer = []                     # globs on the bus name suffix, in priority order, for example "spotify"
-ignore = []                     # globs, for example "firefox*"
+ignore = []                     # globs, for example "firefox*". playerctld is always ignored
 
 [behavior]
 hide_on_fullscreen = true
