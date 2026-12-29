@@ -9,8 +9,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-penumbra-cli = { path = "../crates/penumbra-cli", version = "0.1.0" }
-penumbra-core = { path = "../crates/penumbra-core", version = "0.1.0" }
+penumbra-cli = { path = "../crates/penumbra-cli" }
+penumbra-core = { path = "../crates/penumbra-core" }
 anyhow = "1.0"
 clap = { version = "4.6", features = ["derive"] }
 clap_complete = "4.6"

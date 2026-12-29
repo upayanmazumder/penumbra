@@ -23,15 +23,15 @@ clap = { version = "4.6", features = ["derive"] }
 image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp"] }
 ksni = { version = "0.4", optional = true }
 notify = "8.2"
-penumbra-audio = { path = "../penumbra-audio", version = "0.1.0", default-features = false }
-penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
-penumbra-desktop = { path = "../penumbra-desktop", version = "0.1.0", default-features = false }
-penumbra-ipc = { path = "../penumbra-ipc", version = "0.1.0" }
-penumbra-media = { path = "../penumbra-media", version = "0.1.0" }
-penumbra-palette = { path = "../penumbra-palette", version = "0.1.0" }
-penumbra-plugins = { path = "../penumbra-plugins", version = "0.1.0", default-features = false }
-penumbra-render = { path = "../penumbra-render", version = "0.1.0" }
-penumbra-surface = { path = "../penumbra-surface", version = "0.1.0", default-features = false }
+penumbra-audio = { path = "../penumbra-audio", default-features = false }
+penumbra-core = { path = "../penumbra-core" }
+penumbra-desktop = { path = "../penumbra-desktop", default-features = false }
+penumbra-ipc = { path = "../penumbra-ipc" }
+penumbra-media = { path = "../penumbra-media" }
+penumbra-palette = { path = "../penumbra-palette" }
+penumbra-plugins = { path = "../penumbra-plugins", default-features = false }
+penumbra-render = { path = "../penumbra-render" }
+penumbra-surface = { path = "../penumbra-surface", default-features = false }
 serde.workspace = true
 serde_json.workspace = true
 tempfile = "3"

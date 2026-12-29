@@ -9,7 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
+penumbra-core = { path = "../penumbra-core" }
 thiserror.workspace = true
 zbus = { version = "6.8", default-features = false, features = ["tokio", "proxy", "service"] }
 

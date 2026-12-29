@@ -13,9 +13,9 @@ name = "penumbra"
 path = "src/main.rs"
 
 [dependencies]
-penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
-penumbra-ipc = { path = "../penumbra-ipc", version = "0.1.0" }
-penumbra-render = { path = "../penumbra-render", version = "0.1.0" }
+penumbra-core = { path = "../penumbra-core" }
+penumbra-ipc = { path = "../penumbra-ipc" }
+penumbra-render = { path = "../penumbra-render" }
 anyhow = "1.0"
 clap = { version = "4.6", features = ["derive"] }
 clap_complete = "4.6"

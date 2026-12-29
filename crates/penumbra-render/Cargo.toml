@@ -9,7 +9,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
+penumbra-core = { path = "../penumbra-core" }
 bytemuck.workspace = true
 thiserror.workspace = true
 font8x8 = { version = "0.3", default-features = false }

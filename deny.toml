@@ -26,6 +26,8 @@ allow = [
 [bans]
 multiple-versions = "warn"
 wildcards = "deny"
+# Internal crates are private and use path dependencies without a version.
+allow-wildcard-paths = true
 
 [sources]
 unknown-registry = "deny"

@@ -19,8 +19,8 @@ wayland = [
 x11 = ["dep:x11rb"]
 
 [dependencies]
-penumbra-core = { path = "../penumbra-core", version = "0.1.0" }
-penumbra-render = { path = "../penumbra-render", version = "0.1.0" }
+penumbra-core = { path = "../penumbra-core" }
+penumbra-render = { path = "../penumbra-render" }
 arc-swap = "1.7"
 calloop = "0.14"
 thiserror.workspace = true
