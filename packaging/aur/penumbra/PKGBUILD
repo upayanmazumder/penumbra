@@ -7,17 +7,17 @@ arch=(x86_64 aarch64)
 url='https://github.com/upayanmazumder/penumbra'
 license=('MIT OR Apache-2.0')
 depends=(
-  gcc-libs
   glib2
   glibc
   gtk4
   hicolor-icon-theme
   libadwaita
+  libgcc
+  libpipewire
   libpulse
   libxcb
   libxkbcommon
   pam
-  pipewire
   vulkan-icd-loader
   wayland
 )
