@@ -15,7 +15,7 @@ thiserror.workspace = true
 font8x8 = { version = "0.3", default-features = false }
 glyphon = "0.12"
 image = { version = "0.25", default-features = false, features = ["png"] }
-naga = { version = "30", features = ["wgsl-in"] }
+naga = { version = "31", features = ["wgsl-in"] }
 pollster = "1.0"
 wgpu = { version = "30", default-features = false, features = ["std", "parking_lot", "vulkan", "gles", "wgsl"] }
 
