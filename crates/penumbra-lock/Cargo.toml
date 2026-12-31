@@ -42,4 +42,4 @@ workspace = true
 # pam-sys runs bindgen 0.69 without its "runtime" feature. PipeWire turns on runtime loading in
 # clang-sys for the whole workspace, so bindgen 0.69 must load libclang at runtime as well.
 [build-dependencies]
-bindgen = { version = "0.69", default-features = false, features = ["runtime"] }
+bindgen = { version = "0.72", default-features = false, features = ["runtime"] }
